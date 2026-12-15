@@ -1,0 +1,22 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using UNIO.Messaging;
+using UNIO.Runtime.Messaging;
+using UNIO.Runtime.Persistence;
+
+namespace UNIO.Runtime;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddRuntime(this IServiceCollection services, IConfiguration config)
+    {
+        var cs = config.GetConnectionString("Runtime") ?? throw new InvalidOperationException("ConnectionStrings:Runtime is required.");
+        services.AddDbContextFactory<RuntimeDbContext>(o => o.UseNpgsql(cs, n => n.MigrationsHistoryTable("__ef_migrations_history", RuntimeDbContext.Schema).EnableRetryOnFailure(3)).UseSnakeCaseNamingConvention());
+        services.Configure<MessagingOptions>(config.GetSection(MessagingOptions.Section));
+        services.AddSingleton<McpConfigProcessor>();
+        services.AddSingleton<McpConfigConsumer>();
+        services.AddHostedService(sp => sp.GetRequiredService<McpConfigConsumer>());
+        return services;
+    }
+}

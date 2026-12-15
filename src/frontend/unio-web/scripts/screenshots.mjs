@@ -16,11 +16,11 @@ await page.getByLabel('Tenant ID').fill(tenant)
 await page.screenshot({ path: `${out}login.png` })
 await page.getByRole('button', { name: 'Sign in' }).click()
 
-await page.getByText('Registered servers').waitFor()
+await page.getByText('UNIO RUNTIME').first().waitFor()
 await page.waitForTimeout(1500)
 await page.screenshot({ path: `${out}overview.png` })
 
-await page.getByRole('link', { name: 'MCP Servers' }).click()
+await page.getByRole('link', { name: 'MCP Registry' }).click()
 await page.getByText('github-tools').waitFor()
 await page.waitForTimeout(800)
 await page.screenshot({ path: `${out}mcp-servers.png` })

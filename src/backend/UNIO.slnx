@@ -5,11 +5,16 @@
     <Project Path="../../tests/UNIO.Architecture.Tests/UNIO.Architecture.Tests.csproj" />
     <Project Path="../../tests/UNIO.Domain.Tests/UNIO.Domain.Tests.csproj" />
     <Project Path="../../tests/UNIO.Infrastructure.Tests/UNIO.Infrastructure.Tests.csproj" />
+    <Project Path="../../tests/UNIO.Planes.Tests/UNIO.Planes.Tests.csproj" />
   </Folder>
   <Project Path="UNIO.Api/UNIO.Api.csproj" />
   <Project Path="UNIO.Application/UNIO.Application.csproj" />
+  <Project Path="UNIO.Contracts/UNIO.Contracts.csproj" />
   <Project Path="UNIO.Domain/UNIO.Domain.csproj" />
   <Project Path="UNIO.Infrastructure/UNIO.Infrastructure.csproj" />
+  <Project Path="UNIO.Messaging/UNIO.Messaging.csproj" />
+  <Project Path="UNIO.Runtime.Host/UNIO.Runtime.Host.csproj" />
+  <Project Path="UNIO.Runtime/UNIO.Runtime.csproj" />
   <Project Path="UNIO.Shared/UNIO.Shared.csproj" />
   <Project Path="UNIO.Workers/UNIO.Workers.csproj" />
 </Solution>

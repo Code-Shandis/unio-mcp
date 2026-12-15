@@ -15,5 +15,7 @@
     <ProjectReference Include="..\UNIO.Application\UNIO.Application.csproj" />
     <ProjectReference Include="..\UNIO.Infrastructure\UNIO.Infrastructure.csproj" />
     <ProjectReference Include="..\UNIO.Shared\UNIO.Shared.csproj" />
+    <ProjectReference Include="..\UNIO.Messaging\UNIO.Messaging.csproj" />
+    <ProjectReference Include="..\UNIO.Contracts\UNIO.Contracts.csproj" />
   </ItemGroup>
 </Project>

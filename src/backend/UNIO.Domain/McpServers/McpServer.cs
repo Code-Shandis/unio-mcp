@@ -45,6 +45,9 @@ public sealed class McpServer : AggregateRoot<Guid>, ITenantOwned
     public int ConnectTimeoutSeconds { get; private set; } = 15;
     public int MaxRetries { get; private set; } = 3;
 
+    /// <summary>Monotonic per-server counter bumped on every change that runtime consumers must see. Used for idempotent, order-tolerant publication.</summary>
+    public long ConfigVersion { get; private set; } = 1;
+
     /// <summary>Reference to a secret in the vault (never the secret value itself).</summary>
     public string? CredentialSecretRef { get; private set; }
 
@@ -112,6 +115,7 @@ public sealed class McpServer : AggregateRoot<Guid>, ITenantOwned
     {
         if (Status == McpServerStatus.Disabled) return Error.Conflict("mcp_server.already_disabled", "Server is already disabled.");
         Status = McpServerStatus.Disabled;
+        ConfigVersion++;
         UpdatedAt = now;
         Raise(new McpServerDisabled(Id, TenantId, now));
         return Result.Success();
@@ -121,6 +125,7 @@ public sealed class McpServer : AggregateRoot<Guid>, ITenantOwned
     {
         if (Status != McpServerStatus.Disabled) return Error.Conflict("mcp_server.not_disabled", "Server is not disabled.");
         Status = McpServerStatus.Registered;
+        ConfigVersion++;
         UpdatedAt = now;
         Raise(new McpServerEnabled(Id, TenantId, now));
         return Result.Success();
@@ -133,5 +138,5 @@ public sealed class McpServer : AggregateRoot<Guid>, ITenantOwned
             : Error.Conflict("mcp_server.remote_not_controllable",
                 "This is a remote endpoint. UNIO can observe it but cannot start, stop or restart it.");
 
-    public void SoftDelete(DateTimeOffset now) { DeletedAt = now; UpdatedAt = now; }
+    public void SoftDelete(DateTimeOffset now) { if (IsDeleted) return; DeletedAt = now; UpdatedAt = now; ConfigVersion++; }
 }

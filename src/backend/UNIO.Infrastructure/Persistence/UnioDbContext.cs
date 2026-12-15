@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using UNIO.Application.Abstractions;
 using UNIO.Domain.McpServers;
+using UNIO.Infrastructure.Messaging;
 
 namespace UNIO.Infrastructure.Persistence;
 
@@ -10,6 +11,7 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
     : DbContext(options), IUnitOfWork
 {
     public DbSet<McpServer> McpServers => Set<McpServer>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     // Evaluated per query by EF: this is the application-level tenant filter (RLS is the database-level one).
     private Guid CurrentTenant => tenant.HasTenant ? tenant.TenantId.Value : Guid.Empty;
@@ -20,6 +22,20 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
         var listComparer = new ValueComparer<IReadOnlyList<string>>(
             (x, y) => x!.SequenceEqual(y!), x => x.Aggregate(0, (h, s) => HashCode.Combine(h, s)), x => x.ToArray());
 
+        b.Entity<OutboxMessage>(e =>
+        {
+            // Platform-level (not tenant-filtered): the relay drains all tenants. Not exposed through any API.
+            e.ToTable("outbox_message");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Type).HasMaxLength(100).IsRequired();
+            e.Property(x => x.RoutingKey).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Payload).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.CorrelationId).HasMaxLength(100).IsRequired();
+            e.Property(x => x.TraceParent).HasMaxLength(100);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            e.HasIndex(x => x.OccurredAt).HasFilter("published_at IS NULL").HasDatabaseName("ix_outbox_unpublished");
+        });
+
         b.Entity<McpServer>(e =>
         {
             e.ToTable("mcp_server");
@@ -27,6 +43,7 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
             e.Property(x => x.TenantId).IsRequired();
             e.Property(x => x.Name).HasMaxLength(McpServer.MaxNameLength).IsRequired();
             e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.ConfigVersion).HasDefaultValue(1L);
             e.Property(x => x.Group).HasMaxLength(80);
             e.Property(x => x.Command).HasMaxLength(500);
             e.Property(x => x.CredentialSecretRef).HasMaxLength(300);

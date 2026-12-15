@@ -42,9 +42,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f infrastructure/docker/api.Dockerfile -t unio-api:${{ github.sha }} .
-      - run: docker build -f infrastructure/docker/workers.Dockerfile -t unio-workers:${{ github.sha }} .
+      - run: docker build -f infrastructure/docker/workers.Dockerfile -t unio-control-workers:${{ github.sha }} .
+      - run: docker build -f infrastructure/docker/runtime.Dockerfile -t unio-runtime:${{ github.sha }} .
       - run: docker build -f infrastructure/docker/web.Dockerfile -t unio-web:${{ github.sha }} src/frontend/unio-web
       - uses: aquasecurity/trivy-action@0.28.0
         with: { image-ref: "unio-api:${{ github.sha }}", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
+      - uses: aquasecurity/trivy-action@0.28.0
+        with: { image-ref: "unio-runtime:${{ github.sha }}", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
       - uses: aquasecurity/trivy-action@0.28.0
         with: { image-ref: "unio-web:${{ github.sha }}", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }

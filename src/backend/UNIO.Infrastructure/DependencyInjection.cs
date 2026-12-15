@@ -6,7 +6,9 @@ using UNIO.Application.Abstractions;
 using UNIO.Application.McpServers;
 using UNIO.Infrastructure.Caching;
 using UNIO.Infrastructure.Persistence;
+using UNIO.Infrastructure.Messaging;
 using UNIO.Infrastructure.Security;
+using UNIO.Messaging;
 
 namespace UNIO.Infrastructure;
 
@@ -20,7 +22,7 @@ public static class DependencyInjection
         services.AddScoped<TenantConnectionInterceptor>();
         services.AddDbContext<UnioDbContext>((sp, o) => o
             .UseNpgsql(pg, n => n.EnableRetryOnFailure(3)).UseSnakeCaseNamingConvention()
-            .AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>()));
+            .AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>(), new OutboxInterceptor()));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnioDbContext>());
         services.AddScoped<IMcpServerRepository, McpServerRepository>();
 
@@ -35,6 +37,11 @@ public static class DependencyInjection
 
         services.Configure<EgressOptions>(config.GetSection(EgressOptions.Section));
         services.AddSingleton<IEndpointGuard, EgressGuard>();
+        services.Configure<MessagingOptions>(config.GetSection(MessagingOptions.Section));
         return services;
     }
+
+    /// <summary>Control-plane worker role: publishes the outbox to the message broker.</summary>
+    public static IServiceCollection AddOutboxRelay(this IServiceCollection services) =>
+        services.AddHostedService<OutboxRelayService>();
 }

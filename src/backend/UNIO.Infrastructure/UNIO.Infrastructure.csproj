@@ -4,6 +4,8 @@
     <ProjectReference Include="..\UNIO.Application\UNIO.Application.csproj" />
     <ProjectReference Include="..\UNIO.Domain\UNIO.Domain.csproj" />
     <ProjectReference Include="..\UNIO.Shared\UNIO.Shared.csproj" />
+    <ProjectReference Include="..\UNIO.Contracts\UNIO.Contracts.csproj" />
+    <ProjectReference Include="..\UNIO.Messaging\UNIO.Messaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

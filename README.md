@@ -37,7 +37,8 @@ UNIO is the single place to register servers, control access, and see what is ha
 | 🛡️ | **SSRF protection** — private, loopback and cloud-metadata targets are blocked | ✅ |
 | ⚡ | **Redis cache** that fails open (Redis down ⇒ API keeps working) | ✅ |
 | 📈 | Health checks, Prometheus metrics, OpenTelemetry wiring, structured logs, correlation IDs | ✅ |
-| 🧭 | Admin UI shell with all 15 areas (2 live, the rest clearly marked as planned) | ✅ |
+| 🧭 | Admin UI organised by plane (Control · Runtime · Observability) with a unified health overview; unbuilt screens are clearly marked | ✅ |
+| 🔀 | **Three-plane foundation** — Control→Runtime config channel (outbox, RabbitMQ, signed messages, idempotent inbox, dead-letter queue); runtime keeps working if Control is down | ✅ |
 
 **Coming next:** OIDC sign-in & RBAC (Phase 2) · MCP protocol, tool discovery & health probing (Phase 3) · agents (Phase 4) · durable orchestration (Phase 5) · dashboards & alerting (Phase 6).
 
@@ -55,10 +56,10 @@ UNIO is the single place to register servers, control access, and see what is ha
 You need **Docker** only (to run it) — plus **.NET 10 SDK** and **Node 24** (to develop).
 
 ```bash
-git clone <your-fork-url> unio-mcp && cd unio-mcp
+git clone https://github.com/Code-Shandis/unio-mcp.git && cd unio-mcp
 cp .env.example .env            # edit the passwords/keys
 docker compose -f infrastructure/docker/docker-compose.yml --env-file .env up --build -d \
-  postgres redis migrate api web
+  postgres redis rabbitmq migrate migrate-runtime api control-workers runtime web
 ```
 
 Open **http://localhost:5173** → click **Sign in** (development sign-in; a tenant ID is pre-filled).
@@ -67,7 +68,8 @@ Open **http://localhost:5173** → click **Sign in** (development sign-in; a ten
 |---|---|
 | Web UI | http://localhost:5173 |
 | API | http://localhost:8080 · OpenAPI at `/openapi/v1.json` · health at `/health/ready` · metrics at `/metrics` |
-| PostgreSQL / Redis | `localhost:55432` / `localhost:56379` (change in `.env`) |
+| Runtime host | http://localhost:8081 (`/health/ready`, `/metrics`) |
+| PostgreSQL / Redis / RabbitMQ | `localhost:55432` / `56379` / `55672` (UI `55673`; change in `.env`) |
 
 > 💡 When registering a server, use a **public** URL. Private/loopback addresses are blocked on purpose (see [SECURITY.md](SECURITY.md)).
 > To allow in-cluster hosts, add them to `Egress:AllowedHosts`.
@@ -88,19 +90,22 @@ cd ../frontend/unio-web && npm install && npm run dev          # http://localhos
 
 ## Architecture
 
-A **modular monolith** following Clean Architecture; modules can be extracted later if scale demands it.
+UNIO is split into three planes with enforced boundaries — **Control** (decide, configure, govern), **Runtime** (execute) and **Observability** (monitor). The Control plane is a Clean Architecture modular monolith; the Runtime is a separate deployable with its own database schema and role, fed by signed, durable messages. Details: [three-plane architecture](docs/architecture/01-three-plane-architecture.md).
 
 ```mermaid
 flowchart LR
-  UI[React admin UI] --> API[UNIO.Api<br/>REST · OpenAPI]
-  API --> APP[Application<br/>CQRS · validation]
-  APP --> DOM[Domain<br/>aggregates · rules]
-  API --> INF[Infrastructure]
-  INF --> PG[(PostgreSQL<br/>RLS · JSONB)]
-  INF --> RD[(Redis<br/>cache, fail-open)]
-  INF -. "SSRF-guarded" .-> MCP[Your MCP servers]
-  WRK[UNIO.Workers] --> PG
-  API --> OBS[OpenTelemetry → Prometheus · Grafana · Loki · Tempo]
+  subgraph CP[Control plane]
+    UI[React admin UI] --> API[unio-api<br/>REST · OpenAPI]
+    API --> CDB[(PostgreSQL<br/>public schema · RLS)]
+    API --> RD[(Redis cache<br/>fail-open)]
+    CW[unio-control-workers<br/>outbox relay] --> CDB
+  end
+  subgraph RP[Runtime plane]
+    RT[unio-runtime<br/>idempotent consumer] --> RDB[(PostgreSQL<br/>runtime schema · own role)]
+  end
+  CW -- "signed, versioned, durable" --> MQ{{RabbitMQ}} --> RT
+  CP -. telemetry .-> OBS
+  RP -. telemetry .-> OBS[Observability plane<br/>OTel · Prometheus · Grafana · Loki · Tempo]
 ```
 
 More: [solution architecture](docs/architecture/00-solution-architecture.md) (diagrams, ERD, lifecycles, risks) and the [decision records](docs/architecture/adr/).
@@ -115,7 +120,8 @@ More: [solution architecture](docs/architecture/00-solution-architecture.md) (di
 ## Project layout
 
 ```
-src/backend        Domain · Application · Infrastructure · Api · Workers · Shared   (.NET 10)
+src/backend        Control: Domain · Application · Infrastructure · Api · Workers   |   Runtime: Runtime · Runtime.Host
+                   Boundary: Contracts · Messaging · Shared                          (.NET 10)
 src/frontend       unio-web   (React, TypeScript, Vite, MUI, TanStack Query, Zustand)
 tests              unit · architecture · container-backed API integration tests
 infrastructure     docker · monitoring configs   (kubernetes, helm, terraform: planned)
@@ -128,6 +134,7 @@ docs               architecture, ADRs, checklist, screenshots
 cd tests
 dotnet test UNIO.Domain.Tests        # also: Application, Infrastructure, Architecture
 dotnet test UNIO.Api.Tests           # real PostgreSQL + Redis via Testcontainers (needs Docker)
+dotnet test UNIO.Planes.Tests        # PostgreSQL + Redis + RabbitMQ: inter-plane flow, DLQ, outages
 cd ../src/frontend/unio-web && npm test
 ```
 

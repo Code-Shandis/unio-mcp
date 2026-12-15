@@ -8,6 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set in .env}
       POSTGRES_DB: unio
       UNIO_APP_PASSWORD: ${UNIO_APP_PASSWORD:?set in .env}
+      UNIO_RUNTIME_PASSWORD: ${UNIO_RUNTIME_PASSWORD:?set in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres-init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
@@ -28,7 +29,20 @@ services:
       timeout: 3s
       retries: 20
 
+  rabbitmq:
+    image: rabbitmq:4.0-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set in .env}
+    ports: ["127.0.0.1:${RABBITMQ_HOST_PORT:-55672}:5672", "127.0.0.1:${RABBITMQ_UI_PORT:-55673}:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
   migrate:
+    image: unio/api:dev   # same image as api: migrations can never be older than the code that needs them
     build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
     command: ["--migrate"]
     environment:
@@ -40,7 +54,18 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"
 
+  migrate-runtime:
+    image: unio/runtime:dev
+    build: { context: ../.., dockerfile: infrastructure/docker/runtime.Dockerfile }
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__RuntimeMigrations: Host=postgres;Database=unio;Username=unio_admin;Password=${POSTGRES_ADMIN_PASSWORD}
+    depends_on:
+      migrate: { condition: service_completed_successfully }   # control schema first, then runtime schema
+    restart: "no"
+
   api:
+    image: unio/api:dev
     build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
     environment:
       ASPNETCORE_ENVIRONMENT: Development   # LOCAL DEV STACK ONLY: enables /dev/token. Kubernetes/prod use Production.
@@ -67,10 +92,39 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  workers:
+  # ---- CONTROL PLANE: control workers (outbox relay) ----
+  control-workers:
     build: { context: ../.., dockerfile: infrastructure/docker/workers.Dockerfile }
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Database=unio;Username=unio_app;Password=${UNIO_APP_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
+      Messaging__Host: rabbitmq
+      Messaging__User: ${RABBITMQ_USER}
+      Messaging__Password: ${RABBITMQ_PASSWORD}
+      Messaging__SigningKey: ${MESSAGE_SIGNING_KEY:?set in .env}
     depends_on:
       migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # ---- RUNTIME PLANE: independent of the api/web/control-workers. Gets ONLY the runtime DB role. ----
+  runtime:
+    image: unio/runtime:dev
+    build: { context: ../.., dockerfile: infrastructure/docker/runtime.Dockerfile }
+    environment:
+      ConnectionStrings__Runtime: Host=postgres;Database=unio;Username=unio_runtime;Password=${UNIO_RUNTIME_PASSWORD}
+      Messaging__Host: rabbitmq
+      Messaging__User: ${RABBITMQ_USER}
+      Messaging__Password: ${RABBITMQ_PASSWORD}
+      Messaging__SigningKey: ${MESSAGE_SIGNING_KEY}
+      Otel__Endpoint: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      migrate-runtime: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -100,7 +154,10 @@ services:
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes: ["../monitoring/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro"]
+    volumes:
+      - ../monitoring/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro
+      - ../monitoring/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/unio.yaml:ro
+      - ../monitoring/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
     depends_on: [prometheus, loki, tempo]
 

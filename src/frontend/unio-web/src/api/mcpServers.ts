@@ -97,13 +97,29 @@ export function useServerCount(status?: string) {
   })
 }
 
-export function useReadiness() {
-  return useQuery({
-    queryKey: ['health', 'ready'],
+export type PlaneHealth = { state: 'Healthy' | 'Degraded' | 'Unhealthy' | 'Unreachable'; detail: string }
+
+/** Readiness of a plane's host. Never throws: an unreachable plane is a legitimate, displayable state. */
+export function usePlaneHealth(key: string, url: string) {
+  return useQuery<PlaneHealth>({
+    queryKey: ['health', key],
     refetchInterval: 15_000,
     queryFn: async () => {
-      const res = await fetch('/health/ready')
-      return { ok: res.ok, status: (await res.text()).trim() || (res.ok ? 'Healthy' : 'Unhealthy') }
+      try {
+        const res = await fetch(url)
+        const text = (await res.text()).trim()
+        if (res.ok) return { state: text === 'Degraded' ? 'Degraded' : 'Healthy', detail: text || 'Healthy' }
+        return { state: res.status >= 500 && res.status !== 503 ? 'Unreachable' : 'Unhealthy', detail: text || String(res.status) }
+      } catch {
+        return { state: 'Unreachable', detail: 'No response' }
+      }
     },
   })
+}
+
+export const controlHealthUrl = '/health/ready'
+export const runtimeHealthUrl = '/plane/runtime/health/ready'
+
+export function useReadiness() {
+  return usePlaneHealth('control', controlHealthUrl)
 }

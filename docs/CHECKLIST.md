@@ -29,6 +29,25 @@ Legend: `[x]` implemented **and verified** (evidence noted) · `[~]` in progress
 - SignalR hub not yet added (first needed with health streaming, Phase 3/6).
 - `Workers` host only emits a heartbeat; no real jobs yet.
 
+## Three-plane architecture (docs/fundamentals/layers.md) — increment A
+- [x] Plan, diagrams, gap/violation analysis, ADR-0008/0009 — `docs/architecture/01-three-plane-architecture.md`
+- [x] Code boundary: `UNIO.Contracts`, `UNIO.Messaging`, `UNIO.Runtime`, `UNIO.Runtime.Host`; 12 architecture tests enforce Runtime↛Control and Control↛Runtime
+- [x] Data boundary: separate `runtime` schema + `unio_runtime` role with **no** privileges on control tables (tested via SQL; also checked in the compose stack)
+- [x] Control outbox (same-transaction), relay in `unio-control-workers`, publisher confirms, RabbitMQ topology (quorum queue, delivery limit, DLQ)
+- [x] Runtime inbox + version-guarded idempotent consumer; HMAC-signed, versioned envelopes
+- [x] 7 container-backed tests (PostgreSQL + Redis + RabbitMQ): flow, role isolation, duplicate/stale, bad-signature/unsupported → DLQ, retry → DLQ → recovery, broker outage, control-plane-down
+- [x] Compose: rabbitmq, migrate-runtime, control-workers, runtime (own image, own DB role); verified end-to-end across containers, including Control stopped and Runtime stopped
+- [x] Frontend: navigation grouped into the three planes (all spec entries); Unified Overview with real Control/Runtime health and drill-down; Observability shown as "no data source" (15 frontend tests)
+- [x] Bugs found by the new tests and fixed: EF retrying strategy vs user transactions (relay + consumer); stale `migrate` image (now shares the api image)
+- [ ] Runtime→Control channel: config acknowledgements, worker registration, execution status (increment B)
+- [ ] MCP Connection Gateway (STDIO + Streamable HTTP, official SDK, IP pinning), execution workers, tool/agent/workflow engines (C–E)
+- [x] Observability stack started and verified in compose: OTel collector, Prometheus (scrapes api + runtime, both `up`), Tempo (holds traces from unio-api), Loki (ready after ~3 min warm-up), Grafana (datasources with fixed UIDs + provisioned dashboard `UNIO — Control & Runtime planes`; panel queries return data for both planes)
+- [ ] Observability plane remaining: Alertmanager + alert rules, log ingestion verified end-to-end into Loki, domain metrics (outbox lag, DLQ depth, consumer outcomes) exported, analytics, audit reporting, UI screens backed by these (F)
+- [ ] Service-to-service auth, mTLS, per-plane broker credentials/ACLs, Vault + key rotation (H)
+- [ ] Kubernetes namespaces/quotas/NetworkPolicies, Helm, independent CI/CD per plane (H); CI workflow doesn't yet build the runtime/workers images
+- [ ] Outbox retention job, DLQ inspection/replay tooling, SignalR live updates, tenant quotas, circuit breakers
+- [ ] Resilience scenarios 4, 8, 9 not built; 5, 6, 7 only partially covered (see plan doc table)
+
 ## Phase 2 — Identity & Security: outstanding
 ## Phase 3 — MCP Management: outstanding
 ## Phase 4 — Agent Management: outstanding

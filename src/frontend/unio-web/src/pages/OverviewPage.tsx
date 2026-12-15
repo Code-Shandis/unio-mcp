@@ -13,7 +13,7 @@ function Stat({ label, query, note }: { label: string; query: ReturnType<typeof 
   )
 }
 
-export function OverviewPage() {
+export function ControlOverviewPage() {
   const total = useServerCount()
   const ready = useServerCount('Ready')
   const unreachable = useServerCount('Unreachable')
@@ -22,7 +22,7 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Overview" subtitle="Live state of your MCP estate" />
+      <PageHeader title="Control Overview" subtitle="Decide, configure, govern and manage — the state of your MCP estate" />
       {total.isError && <ErrorAlert error={total.error} onRetry={() => total.refetch()} />}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}><Stat label="Registered servers" query={total} /></Grid>
@@ -32,10 +32,10 @@ export function OverviewPage() {
       </Grid>
       <Paper sx={{ p: 2.5 }}>
         <Stack direction="row" sx={{ alignItems: "center", gap: 2 }}>
-          <Typography variant="subtitle1">Platform readiness</Typography>
+          <Typography variant="subtitle1">Control plane readiness</Typography>
           {health.isPending ? <Skeleton width={80} /> : (
-            <Chip size="small" variant="outlined" label={health.data?.status ?? 'Unreachable'}
-              color={health.data?.status === 'Healthy' ? 'success' : health.data?.status === 'Degraded' ? 'warning' : 'error'} />
+            <Chip size="small" variant="outlined" label={health.data?.detail ?? 'Unreachable'}
+              color={health.data?.state === 'Healthy' ? 'success' : health.data?.state === 'Degraded' ? 'warning' : 'error'} />
           )}
         </Stack>
         <Typography variant="caption" color="text.secondary">

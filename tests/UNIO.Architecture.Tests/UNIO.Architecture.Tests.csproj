@@ -23,6 +23,11 @@
     <ProjectReference Include="..\..\src\backend\UNIO.Application\UNIO.Application.csproj" />
     <ProjectReference Include="..\..\src\backend\UNIO.Infrastructure\UNIO.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\backend\UNIO.Api\UNIO.Api.csproj" />
+    <ProjectReference Include="..\..\src\backend\UNIO.Contracts\UNIO.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\backend\UNIO.Messaging\UNIO.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\backend\UNIO.Runtime\UNIO.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\backend\UNIO.Runtime.Host\UNIO.Runtime.Host.csproj" />
+    <ProjectReference Include="..\..\src\backend\UNIO.Workers\UNIO.Workers.csproj" />
   </ItemGroup>
 
 </Project>
