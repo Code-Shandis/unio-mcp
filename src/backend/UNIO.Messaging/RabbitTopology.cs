@@ -38,5 +38,21 @@ public static class RabbitTopology
             }, cancellationToken: ct);
         await ch.QueueBindAsync(Topology.McpConfigQueue, Topology.ControlExchange,
             $"{MessageTypes.McpServerConfig}.#", cancellationToken: ct);
+
+        // Runtime -> Control direction (Control owns the consuming queue).
+        await ch.ExchangeDeclareAsync(Topology.ControlDlx, ExchangeType.Direct, durable: true, cancellationToken: ct);
+        await ch.QueueDeclareAsync(Topology.RuntimeEventsDlq, durable: true, exclusive: false, autoDelete: false,
+            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" }, cancellationToken: ct);
+        await ch.QueueBindAsync(Topology.RuntimeEventsDlq, Topology.ControlDlx, Topology.RuntimeEventsQueue, cancellationToken: ct);
+        await ch.QueueDeclareAsync(Topology.RuntimeEventsQueue, durable: true, exclusive: false, autoDelete: false,
+            arguments: new Dictionary<string, object?>
+            {
+                ["x-queue-type"] = "quorum",
+                ["x-dead-letter-exchange"] = Topology.ControlDlx,
+                ["x-dead-letter-routing-key"] = Topology.RuntimeEventsQueue,
+                ["x-delivery-limit"] = Topology.MaxDeliveryAttempts,
+            }, cancellationToken: ct);
+        await ch.QueueBindAsync(Topology.RuntimeEventsQueue, Topology.RuntimeExchange, $"{MessageTypes.McpServerConfigAck}.#", cancellationToken: ct);
+        await ch.QueueBindAsync(Topology.RuntimeEventsQueue, Topology.RuntimeExchange, $"{MessageTypes.WorkerStatus}.#", cancellationToken: ct);
     }
 }

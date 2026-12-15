@@ -121,6 +121,7 @@ app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("r
 
 var v1 = app.MapGroup("/api/v1");
 v1.MapMcpServers();
+v1.MapRuntimeState();
 
 if (app.Environment.IsDevelopment())
     app.MapDevTokenEndpoint(builder.Configuration);

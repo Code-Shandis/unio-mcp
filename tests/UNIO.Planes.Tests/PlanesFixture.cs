@@ -71,13 +71,14 @@ public sealed class PlanesFixture : IAsyncLifetime
     // ---- plane hosts ----
     public ControlApi StartControlApi() => new(this);
 
-    /// <summary>unio-control-workers: the outbox relay.</summary>
-    public async Task<IHost> StartControlWorkersAsync()
+    /// <summary>unio-control-workers: the outbox relay and (unless disabled) the runtime-events consumer.</summary>
+    public async Task<IHost> StartControlWorkersAsync(bool runtimeEventsConsumer = true)
     {
         var b = Host.CreateApplicationBuilder();
         b.Configuration.AddInMemoryCollection(Settings);
         b.Services.AddSingleton<ITenantContext, NoTenant>();
         b.Services.AddInfrastructure(b.Configuration).AddOutboxRelay();
+        if (runtimeEventsConsumer) b.Services.AddRuntimeEventsConsumer();
         var h = b.Build(); await h.StartAsync(); return h;
     }
 

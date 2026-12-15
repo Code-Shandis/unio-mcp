@@ -1,0 +1,33 @@
+namespace UNIO.Infrastructure.Messaging;
+
+/// <summary>Control-plane read model: the latest configuration version each server's runtime has acknowledged. Tenant-scoped (RLS).</summary>
+public sealed class RuntimeServerState
+{
+    public Guid ServerId { get; set; }
+    public Guid TenantId { get; set; }
+    public long AckedConfigVersion { get; set; }
+    public string Outcome { get; set; } = "";
+    public Guid RuntimeInstanceId { get; set; }
+    public DateTimeOffset AckedAt { get; set; }
+}
+
+/// <summary>A registered runtime worker. Platform-level (no tenant): populated from signed status messages, last-seen uses Control's clock.</summary>
+public sealed class RuntimeWorker
+{
+    public Guid InstanceId { get; set; }
+    public string Role { get; set; } = "";
+    public string BuildVersion { get; set; } = "";
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset ReportedAt { get; set; }
+    public DateTimeOffset LastSeenAt { get; set; }
+    public bool BrokerConnected { get; set; }
+    public int ConfiguredServers { get; set; }
+}
+
+/// <summary>Consumer-side dedupe ledger for runtime events (Control inbox).</summary>
+public sealed class ControlInboxMessage
+{
+    public Guid MessageId { get; set; }
+    public string Type { get; set; } = "";
+    public DateTimeOffset ProcessedAt { get; set; }
+}

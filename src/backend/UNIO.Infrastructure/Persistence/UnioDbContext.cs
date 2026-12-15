@@ -12,6 +12,9 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
 {
     public DbSet<McpServer> McpServers => Set<McpServer>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<RuntimeServerState> RuntimeServerStates => Set<RuntimeServerState>();
+    public DbSet<RuntimeWorker> RuntimeWorkers => Set<RuntimeWorker>();
+    public DbSet<ControlInboxMessage> ControlInbox => Set<ControlInboxMessage>();
 
     // Evaluated per query by EF: this is the application-level tenant filter (RLS is the database-level one).
     private Guid CurrentTenant => tenant.HasTenant ? tenant.TenantId.Value : Guid.Empty;
@@ -34,6 +37,27 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
             e.Property(x => x.TraceParent).HasMaxLength(100);
             e.Property(x => x.LastError).HasMaxLength(500);
             e.HasIndex(x => x.OccurredAt).HasFilter("published_at IS NULL").HasDatabaseName("ix_outbox_unpublished");
+        });
+
+        b.Entity<RuntimeServerState>(e =>
+        {
+            e.ToTable("runtime_server_state");
+            e.HasKey(x => x.ServerId);
+            e.Property(x => x.Outcome).HasMaxLength(20).IsRequired();
+            e.HasQueryFilter(x => x.TenantId == CurrentTenant);   // application-level filter; RLS enforces the same in the database
+        });
+        b.Entity<RuntimeWorker>(e =>
+        {
+            e.ToTable("runtime_worker");
+            e.HasKey(x => x.InstanceId);
+            e.Property(x => x.Role).HasMaxLength(50).IsRequired();
+            e.Property(x => x.BuildVersion).HasMaxLength(50).IsRequired();
+        });
+        b.Entity<ControlInboxMessage>(e =>
+        {
+            e.ToTable("control_inbox_message");
+            e.HasKey(x => x.MessageId);
+            e.Property(x => x.Type).HasMaxLength(100).IsRequired();
         });
 
         b.Entity<McpServer>(e =>

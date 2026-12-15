@@ -4,11 +4,12 @@ using UNIO.Domain.Common;
 using UNIO.Infrastructure;
 using UNIO.Workers;
 
-// unio-control-workers: control-plane background jobs. Currently: outbox relay (publishes control changes to the Runtime plane).
+// unio-control-workers: control-plane background jobs. Outbox relay (Control -> Runtime) and runtime-events consumer (Runtime -> Control acks / worker status).
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton<ITenantContext, SystemTenantContext>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddOutboxRelay();
+builder.Services.AddRuntimeEventsConsumer();
 builder.Services.AddHostedService<HeartbeatWorker>();
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
 await builder.Build().RunAsync();

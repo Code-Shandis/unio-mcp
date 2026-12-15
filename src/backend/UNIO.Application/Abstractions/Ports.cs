@@ -31,3 +31,13 @@ public interface IEndpointGuard
 {
     Task<Result> ValidateAsync(Uri endpoint, CancellationToken ct);
 }
+
+/// <summary>
+/// Read model of what the Runtime plane has reported back to Control (acknowledgements, worker liveness).
+/// Control never calls the runtime: this is data the runtime pushed over the message channel.
+/// </summary>
+public interface IRuntimeStateReader
+{
+    Task<UNIO.Application.Runtime.RuntimeStatusDto> GetStatusAsync(CancellationToken ct);
+    Task<IReadOnlyList<UNIO.Application.Runtime.RuntimeServerSyncDto>> GetServerSyncAsync(int limit, CancellationToken ct);
+}

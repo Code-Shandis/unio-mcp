@@ -25,6 +25,7 @@ public static class DependencyInjection
             .AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>(), new OutboxInterceptor()));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnioDbContext>());
         services.AddScoped<IMcpServerRepository, McpServerRepository>();
+        services.AddScoped<IRuntimeStateReader, RuntimeStateReader>();
 
         // abortOnConnectFail=false + short timeouts: a Redis outage must degrade, not hang or crash, the API.
         var redisOptions = ConfigurationOptions.Parse(redis);
@@ -44,4 +45,8 @@ public static class DependencyInjection
     /// <summary>Control-plane worker role: publishes the outbox to the message broker.</summary>
     public static IServiceCollection AddOutboxRelay(this IServiceCollection services) =>
         services.AddHostedService<OutboxRelayService>();
+
+    /// <summary>Control-plane worker role: consumes acknowledgements and worker status from the Runtime plane.</summary>
+    public static IServiceCollection AddRuntimeEventsConsumer(this IServiceCollection services) =>
+        services.AddHostedService<RuntimeEventsConsumer>();
 }

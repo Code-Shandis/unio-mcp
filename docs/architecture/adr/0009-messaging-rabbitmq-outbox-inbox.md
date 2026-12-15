@@ -20,3 +20,10 @@ Control→Runtime configuration must be reliable (no loss, no duplicate side eff
 - `outbox_message` grows: a retention job for published rows is still needed.
 - The HMAC key is shared by both planes; it must come from a vault and be rotatable (not yet implemented). Per-plane broker credentials/ACLs and TLS are the next hardening step.
 - DLQ messages need an operator workflow (inspection/replay UI) — not yet built.
+
+## Runtime → Control direction (increment B)
+- Mirror image: the runtime writes acks to `runtime.outbox_message` in the same transaction as the configuration upsert (an ack exists iff the config was applied); its relay publishes to `unio.runtime.events`; Control owns the consuming quorum queue `unio.control.runtime-events` with its own DLX/DLQ and delivery limit.
+- Control dedupes via `control_inbox_message` and applies a version-guarded upsert; the tenant is set transaction-locally (`set_config(..., true)`) so RLS applies to the write.
+- A "stale" config still produces an ack carrying the version the runtime actually holds, so Control converges even if an earlier ack was lost.
+- Worker status is latest-wins telemetry: published directly (not outboxed), guarded by `reported_at`, with online/offline judged by Control's own clock (`last_seen_at`), never the worker's.
+- Tenants see only aggregate worker counts; instance ids are not exposed through the tenant API.

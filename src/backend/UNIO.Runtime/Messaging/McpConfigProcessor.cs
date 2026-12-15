@@ -12,7 +12,7 @@ public enum ProcessOutcome { Applied, Duplicate, Stale }
 /// inbox row (dedupe by MessageId) + version-guarded upsert, in ONE transaction.
 /// Redelivery, duplicates and reordering therefore can never corrupt or regress runtime state.
 /// </summary>
-public sealed class McpConfigProcessor(IDbContextFactory<RuntimeDbContext> dbs)
+public sealed class McpConfigProcessor(IDbContextFactory<RuntimeDbContext> dbs, RuntimeIdentity identity)
 {
     public async Task<ProcessOutcome> ProcessAsync(MessageEnvelope env, CancellationToken ct)
     {
@@ -25,11 +25,11 @@ public sealed class McpConfigProcessor(IDbContextFactory<RuntimeDbContext> dbs)
         return await strategyDb.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
         {
             await using var db = await dbs.CreateDbContextAsync(token);
-            return await ApplyAsync(db, env, cfg, token);
+            return await ApplyAsync(db, env, cfg, identity.InstanceId, token);
         }, ct);
     }
 
-    private static async Task<ProcessOutcome> ApplyAsync(RuntimeDbContext db, MessageEnvelope env, McpServerConfigV1 cfg, CancellationToken ct)
+    private static async Task<ProcessOutcome> ApplyAsync(RuntimeDbContext db, MessageEnvelope env, McpServerConfigV1 cfg, Guid instanceId, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
@@ -40,7 +40,9 @@ public sealed class McpConfigProcessor(IDbContextFactory<RuntimeDbContext> dbs)
         var existing = await db.McpServerConfigs.FindAsync([cfg.ServerId], ct);
         if (existing is not null && existing.ConfigVersion >= cfg.ConfigVersion)
         {
-            await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);   // remember the message id, change nothing else
+            // Remember the message id and still tell Control which version we hold, so it converges even if our earlier ack was lost.
+            QueueAck(db, env, cfg, existing.ConfigVersion, McpServerConfigAckV1.Stale, instanceId);
+            await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
             return ProcessOutcome.Stale;
         }
         // Tenant of an existing record must never change (defence against a forged/misrouted message).
@@ -54,8 +56,21 @@ public sealed class McpConfigProcessor(IDbContextFactory<RuntimeDbContext> dbs)
         row.ReceivedAt = DateTimeOffset.UtcNow;
         if (existing is null) db.McpServerConfigs.Add(row);
 
+        // Ack in the SAME transaction as the state change: an ack exists if and only if the configuration was applied.
+        QueueAck(db, env, cfg, cfg.ConfigVersion, McpServerConfigAckV1.Applied, instanceId);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return ProcessOutcome.Applied;
+    }
+
+    private static void QueueAck(RuntimeDbContext db, MessageEnvelope env, McpServerConfigV1 cfg, long heldVersion, string outcome, Guid instanceId)
+    {
+        var ack = new McpServerConfigAckV1(cfg.ServerId, cfg.TenantId, heldVersion, outcome, instanceId, DateTimeOffset.UtcNow);
+        db.Outbox.Add(new RuntimeOutboxMessage
+        {
+            Id = Guid.NewGuid(), TenantId = cfg.TenantId, Type = MessageTypes.McpServerConfigAck, Version = McpServerConfigAckV1.Version,
+            RoutingKey = MessageTypes.RoutingKey(MessageTypes.McpServerConfigAck, McpServerConfigAckV1.Version),
+            Payload = JsonSerializer.Serialize(ack, EnvelopeJson.Options), CorrelationId = env.CorrelationId, OccurredAt = ack.AckedAt,
+        });
     }
 }

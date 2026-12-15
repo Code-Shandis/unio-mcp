@@ -32,11 +32,28 @@ public sealed class InboxMessage
     public DateTimeOffset ProcessedAt { get; set; }
 }
 
+/// <summary>Runtime-plane transactional outbox (acks to Control). Same pattern as the Control outbox, in the runtime's own schema.</summary>
+public sealed class RuntimeOutboxMessage
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string Type { get; set; } = "";
+    public int Version { get; set; }
+    public string RoutingKey { get; set; } = "";
+    public string Payload { get; set; } = "";
+    public string CorrelationId { get; set; } = "";
+    public DateTimeOffset OccurredAt { get; set; }
+    public DateTimeOffset? PublishedAt { get; set; }
+    public int Attempts { get; set; }
+    public string? LastError { get; set; }
+}
+
 public sealed class RuntimeDbContext(DbContextOptions<RuntimeDbContext> options) : DbContext(options)
 {
     public const string Schema = "runtime";
     public DbSet<McpServerConfigRecord> McpServerConfigs => Set<McpServerConfigRecord>();
     public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
+    public DbSet<RuntimeOutboxMessage> Outbox => Set<RuntimeOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -58,6 +75,17 @@ public sealed class RuntimeDbContext(DbContextOptions<RuntimeDbContext> options)
                 .HasConversion(v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), v => (IReadOnlyList<string>)(JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions?)null) ?? Array.Empty<string>()))
                 .Metadata.SetValueComparer(cmp);
             e.HasIndex(x => new { x.TenantId, x.Enabled });
+        });
+        b.Entity<RuntimeOutboxMessage>(e =>
+        {
+            e.ToTable("outbox_message");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Type).HasMaxLength(100).IsRequired();
+            e.Property(x => x.RoutingKey).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Payload).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.CorrelationId).HasMaxLength(100).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(500);
+            e.HasIndex(x => x.OccurredAt).HasFilter("published_at IS NULL").HasDatabaseName("ix_runtime_outbox_unpublished");
         });
         b.Entity<InboxMessage>(e =>
         {

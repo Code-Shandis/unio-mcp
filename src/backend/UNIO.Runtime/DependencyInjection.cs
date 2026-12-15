@@ -14,9 +14,13 @@ public static class DependencyInjection
         var cs = config.GetConnectionString("Runtime") ?? throw new InvalidOperationException("ConnectionStrings:Runtime is required.");
         services.AddDbContextFactory<RuntimeDbContext>(o => o.UseNpgsql(cs, n => n.MigrationsHistoryTable("__ef_migrations_history", RuntimeDbContext.Schema).EnableRetryOnFailure(3)).UseSnakeCaseNamingConvention());
         services.Configure<MessagingOptions>(config.GetSection(MessagingOptions.Section));
+        services.AddSingleton<RuntimeIdentity>();
         services.AddSingleton<McpConfigProcessor>();
         services.AddSingleton<McpConfigConsumer>();
         services.AddHostedService(sp => sp.GetRequiredService<McpConfigConsumer>());
+        services.AddHostedService<AckReconciler>();
+        services.AddHostedService<RuntimeOutboxRelay>();
+        services.AddHostedService<WorkerStatusPublisher>();
         return services;
     }
 }

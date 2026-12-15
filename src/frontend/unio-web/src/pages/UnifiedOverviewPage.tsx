@@ -2,6 +2,7 @@ import { Box, Chip, Grid, Paper, Skeleton, Stack, Typography } from '@mui/materi
 import { Link as RouterLink } from 'react-router'
 import { controlHealthUrl, runtimeHealthUrl, useServerCount, usePlaneHealth, type PlaneHealth } from '../api/mcpServers'
 import { PageHeader } from '../components/common'
+import { useRuntimeStatus } from '../api/runtime'
 
 const color = (s?: PlaneHealth['state']) => (s === 'Healthy' ? 'success' : s === 'Degraded' ? 'warning' : s ? 'error' : 'default')
 const rank: Record<PlaneHealth['state'], number> = { Healthy: 0, Degraded: 1, Unhealthy: 2, Unreachable: 3 }
@@ -25,6 +26,7 @@ export function UnifiedOverviewPage() {
   const control = usePlaneHealth('control', controlHealthUrl)
   const runtime = usePlaneHealth('runtime', runtimeHealthUrl)
   const servers = useServerCount()
+  const rt = useRuntimeStatus()
 
   // Overall = worst of the planes that actually report. The Observability plane has no data source in the UI yet, so it is
   // shown as such instead of being counted as healthy.
@@ -44,6 +46,8 @@ export function UnifiedOverviewPage() {
         </Grid>
         <Grid size={{ xs: 12, md: 4 }}>
           <PlaneCard to="/runtime" title="UNIO RUNTIME" tagline="Execute · process · orchestrate · deliver" health={runtime.data} loading={runtime.isPending}>
+            {rt.data && <Typography variant="h4" data-testid="runtime-workers">{rt.data.workersOnline}</Typography>}
+            {rt.data && <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>workers online · {rt.data.serversInSync}/{rt.data.serversTotal} servers in sync</Typography>}
             <Typography variant="caption" color="text.secondary">
               {runtime.data?.state === 'Degraded' ? 'Broker not connected — running on persisted configuration.' : runtime.data?.state === 'Unreachable' ? 'Runtime host not reachable.' : 'Receives configuration from Control over a signed, durable channel.'}
             </Typography>

@@ -144,6 +144,29 @@ namespace UNIO.Infrastructure.Persistence.Migrations
                     b.ToTable("mcp_server", (string)null);
                 });
 
+            modelBuilder.Entity("UNIO.Infrastructure.Messaging.ControlInboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("processed_at");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("type");
+
+                    b.HasKey("MessageId")
+                        .HasName("pk_control_inbox_message");
+
+                    b.ToTable("control_inbox_message", (string)null);
+                });
+
             modelBuilder.Entity("UNIO.Infrastructure.Messaging.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -212,6 +235,86 @@ namespace UNIO.Infrastructure.Persistence.Migrations
                         .HasFilter("published_at IS NULL");
 
                     b.ToTable("outbox_message", (string)null);
+                });
+
+            modelBuilder.Entity("UNIO.Infrastructure.Messaging.RuntimeServerState", b =>
+                {
+                    b.Property<Guid>("ServerId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<DateTimeOffset>("AckedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("acked_at");
+
+                    b.Property<long>("AckedConfigVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("acked_config_version");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid>("RuntimeInstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("runtime_instance_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("ServerId")
+                        .HasName("pk_runtime_server_state");
+
+                    b.ToTable("runtime_server_state", (string)null);
+                });
+
+            modelBuilder.Entity("UNIO.Infrastructure.Messaging.RuntimeWorker", b =>
+                {
+                    b.Property<Guid>("InstanceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<bool>("BrokerConnected")
+                        .HasColumnType("boolean")
+                        .HasColumnName("broker_connected");
+
+                    b.Property<string>("BuildVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("build_version");
+
+                    b.Property<int>("ConfiguredServers")
+                        .HasColumnType("integer")
+                        .HasColumnName("configured_servers");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset>("ReportedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("reported_at");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("role");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("InstanceId")
+                        .HasName("pk_runtime_worker");
+
+                    b.ToTable("runtime_worker", (string)null);
                 });
 #pragma warning restore 612, 618
         }

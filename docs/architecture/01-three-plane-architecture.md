@@ -152,7 +152,7 @@ flowchart LR
 |---|---|---|
 | **A** | This document, ADR-0008/0009, architecture tests for plane boundaries | ✅ done |
 | **A** | `UNIO.Contracts` (envelope + `mcp-server.config` v1), `UNIO.Messaging` (RabbitMQ topology/signing), Control outbox + relay, `UNIO.Runtime` (own schema/role, inbox, idempotent consumer, DLQ), `UNIO.Runtime.Host`, compose service, container-backed tests | ✅ done (7 container-backed tests) |
-| B | Runtime→Control acks (config version acknowledgement, worker registration), Control read-model of runtime state | next |
+| B | Runtime→Control acks (config version acknowledgement, worker registration), Control read-model of runtime state | ✅ done (6 container-backed tests). Execution status is not part of it: nothing executes yet |
 | C | MCP Connection Gateway (official C# MCP SDK, STDIO + Streamable HTTP, IP pinning) + health probes | next |
 | D | Tool Execution Engine with central policy enforcement; execution records + checkpoints in runtime schema | |
 | E | Agent execution engine + provider abstraction; workflow engine (ADR-0006 spike) | |

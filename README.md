@@ -38,7 +38,7 @@ UNIO is the single place to register servers, control access, and see what is ha
 | ⚡ | **Redis cache** that fails open (Redis down ⇒ API keeps working) | ✅ |
 | 📈 | Health checks, Prometheus metrics, OpenTelemetry wiring, structured logs, correlation IDs | ✅ |
 | 🧭 | Admin UI organised by plane (Control · Runtime · Observability) with a unified health overview; unbuilt screens are clearly marked | ✅ |
-| 🔀 | **Three-plane foundation** — Control→Runtime config channel (outbox, RabbitMQ, signed messages, idempotent inbox, dead-letter queue); runtime keeps working if Control is down | ✅ |
+| 🔀 | **Three-plane foundation** — two-way Control⇄Runtime channel (outbox, RabbitMQ, signed messages, idempotent inbox, dead-letter queues, config acknowledgements, worker registration); runtime keeps working if Control is down | ✅ |
 
 **Coming next:** OIDC sign-in & RBAC (Phase 2) · MCP protocol, tool discovery & health probing (Phase 3) · agents (Phase 4) · durable orchestration (Phase 5) · dashboards & alerting (Phase 6).
 
