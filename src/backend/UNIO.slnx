@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/UNIO.Api.Tests/UNIO.Api.Tests.csproj" />
+    <Project Path="../../tests/UNIO.Application.Tests/UNIO.Application.Tests.csproj" />
+    <Project Path="../../tests/UNIO.Architecture.Tests/UNIO.Architecture.Tests.csproj" />
+    <Project Path="../../tests/UNIO.Domain.Tests/UNIO.Domain.Tests.csproj" />
+    <Project Path="../../tests/UNIO.Infrastructure.Tests/UNIO.Infrastructure.Tests.csproj" />
+  </Folder>
+  <Project Path="UNIO.Api/UNIO.Api.csproj" />
+  <Project Path="UNIO.Application/UNIO.Application.csproj" />
+  <Project Path="UNIO.Domain/UNIO.Domain.csproj" />
+  <Project Path="UNIO.Infrastructure/UNIO.Infrastructure.csproj" />
+  <Project Path="UNIO.Shared/UNIO.Shared.csproj" />
+  <Project Path="UNIO.Workers/UNIO.Workers.csproj" />
+</Solution>

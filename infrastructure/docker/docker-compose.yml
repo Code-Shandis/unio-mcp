@@ -1,0 +1,108 @@
+name: unio
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]
+    environment:
+      POSTGRES_USER: unio_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set in .env}
+      POSTGRES_DB: unio
+      UNIO_APP_PASSWORD: ${UNIO_APP_PASSWORD:?set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unio_admin -d unio"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]  # cache only; nothing here is a source of truth
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-56379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__Migrations: Host=postgres;Database=unio;Username=unio_admin;Password=${POSTGRES_ADMIN_PASSWORD}
+      ConnectionStrings__Postgres: Host=postgres;Database=unio;Username=unio_app;Password=${UNIO_APP_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development   # LOCAL DEV STACK ONLY: enables /dev/token. Kubernetes/prod use Production.
+      ConnectionStrings__Postgres: Host=postgres;Database=unio;Username=unio_app;Password=${UNIO_APP_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      Egress__AllowPrivateNetworks: "false"   # keep SSRF protection on even in the dev stack
+      Otel__Endpoint: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    ports: ["8080:8080"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  web:
+    build: { context: ../../src/frontend/unio-web, dockerfile: ../../../infrastructure/docker/web.Dockerfile }
+    ports: ["5173:8080"]
+    depends_on: [api]
+    read_only: true
+    tmpfs: ["/tmp", "/var/cache/nginx"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  workers:
+    build: { context: ../.., dockerfile: infrastructure/docker/workers.Dockerfile }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes: ["../monitoring/otel-collector.yaml:/etc/otel/config.yaml:ro"]
+    depends_on: [tempo, loki]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes: ["../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  tempo:
+    image: grafana/tempo:2.7.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["../monitoring/tempo.yaml:/etc/tempo.yaml:ro"]
+
+  loki:
+    image: grafana/loki:3.3.2
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes: ["../monitoring/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro"]
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus, loki, tempo]
+
+volumes:
+  pgdata:
