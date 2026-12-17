@@ -14,6 +14,9 @@ public static class DependencyInjection
         var cs = config.GetConnectionString("Runtime") ?? throw new InvalidOperationException("ConnectionStrings:Runtime is required.");
         services.AddDbContextFactory<RuntimeDbContext>(o => o.UseNpgsql(cs, n => n.MigrationsHistoryTable("__ef_migrations_history", RuntimeDbContext.Schema).EnableRetryOnFailure(3)).UseSnakeCaseNamingConvention());
         services.Configure<MessagingOptions>(config.GetSection(MessagingOptions.Section));
+        services.Configure<RetentionOptions>(config.GetSection(RetentionOptions.Section));
+        services.AddHostedService<RuntimeRetentionService>();
+        services.AddHostedService<RuntimeOutboxMetricsSampler>();
         services.AddSingleton<RuntimeIdentity>();
         services.Configure<UNIO.Runtime.Gateway.GatewayOptions>(config.GetSection(UNIO.Runtime.Gateway.GatewayOptions.Section));
         services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<UNIO.Runtime.Gateway.GatewayOptions>>().Value);

@@ -1,0 +1,66 @@
+groups:
+  - name: unio-availability
+    rules:
+      - alert: UnioTargetDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} is not being scraped"
+          description: "Prometheus cannot reach {{ $labels.instance }} ({{ $labels.job }}) for over a minute. The process is down, or the network path is broken."
+
+  - name: unio-messaging
+    rules:
+      - alert: UnioControlOutboxBacklog
+        expr: unio_control_outbox_oldest_pending_age_seconds > 300
+        for: 2m
+        labels: { severity: warning, plane: control }
+        annotations:
+          summary: "Control outbox has messages waiting more than 5 minutes"
+          description: "{{ $value | humanizeDuration }} since the oldest unpublished Control->Runtime message was written. The outbox relay is stuck or RabbitMQ is unreachable; runtime configuration is going stale."
+      - alert: UnioControlOutboxBacklogCritical
+        expr: unio_control_outbox_oldest_pending_age_seconds > 1800
+        for: 5m
+        labels: { severity: critical, plane: control }
+        annotations:
+          summary: "Control outbox has been backed up for over 30 minutes"
+          description: "Runtime is acting on configuration at least {{ $value | humanizeDuration }} old."
+      - alert: UnioRuntimeOutboxBacklog
+        expr: unio_runtime_outbox_oldest_pending_age_seconds > 300
+        for: 2m
+        labels: { severity: warning, plane: runtime }
+        annotations:
+          summary: "Runtime outbox has messages waiting more than 5 minutes"
+          description: "Acks, health and worker status are not reaching Control ({{ $value | humanizeDuration }} for the oldest). The Control UI will show stale data."
+      - alert: UnioDeadLetterQueueNotEmpty
+        expr: rabbitmq_detailed_queue_messages_ready{queue=~".*\\.dlq"} > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Dead-letter queue {{ $labels.queue }} holds {{ $value }} message(s)"
+          description: "Messages were rejected as malformed, mis-signed or repeatedly failing. They are kept for inspection and are never retried automatically."
+      - alert: UnioMessageSignatureFailures
+        expr: increase(unio_runtime_config_messages_total{outcome="bad_signature"}[5m]) > 0
+        labels: { severity: critical, plane: runtime }
+        annotations:
+          summary: "Runtime rejected messages with an invalid signature"
+          description: "Either the inter-plane signing key differs between planes, or something is publishing to the broker that should not be."
+      - alert: UnioTransientConsumerErrors
+        expr: |
+          sum(rate(unio_runtime_config_messages_total{outcome="transient_error"}[5m]))
+          + sum(rate(unio_control_runtime_events_total{outcome="transient_error"}[5m])) > 0.1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Message consumers keep hitting transient errors"
+          description: "Sustained retries usually mean the database is unavailable or overloaded."
+
+  - name: unio-gateway
+    rules:
+      - alert: UnioServersUnhealthy
+        expr: sum by (status) (increase(unio_runtime_probes_total{status!="healthy"}[10m])) > 0
+        for: 15m
+        labels: { severity: warning, plane: runtime }
+        annotations:
+          summary: "Runtime probes keep reporting MCP servers as {{ $labels.status }}"
+          description: "At least one registered MCP server has failed every probe for 15 minutes."

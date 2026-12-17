@@ -2,7 +2,7 @@
  "uid": "unio-planes",
  "title": "UNIO — Control & Runtime planes",
  "schemaVersion": 39,
- "version": 1,
+ "version": 2,
  "refresh": "15s",
  "time": {
   "from": "now-30m",
@@ -177,6 +177,194 @@
      "refId": "A",
      "expr": "kestrel_active_connections",
      "legendFormat": "{{job}}"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "Outbox backlog (messages waiting)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "unio_control_outbox_pending",
+     "legendFormat": "control"
+    },
+    {
+     "refId": "B",
+     "expr": "unio_runtime_outbox_pending",
+     "legendFormat": "runtime"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "title": "Age of oldest unpublished message",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 24,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "unio_control_outbox_oldest_pending_age_seconds",
+     "legendFormat": "control"
+    },
+    {
+     "refId": "B",
+     "expr": "unio_runtime_outbox_oldest_pending_age_seconds",
+     "legendFormat": "runtime"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "title": "Dead-letter queue depth",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 32,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "rabbitmq_detailed_queue_messages_ready{queue=~\".*\\\\.dlq\"}",
+     "legendFormat": "{{queue}}"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "title": "Consumer outcomes (per second)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 32,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (outcome) (rate(unio_runtime_config_messages_total[5m]))",
+     "legendFormat": "runtime {{outcome}}"
+    },
+    {
+     "refId": "B",
+     "expr": "sum by (outcome) (rate(unio_control_runtime_events_total[5m]))",
+     "legendFormat": "control {{outcome}}"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "title": "Retention: rows pruned",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (table) (increase(unio_control_retention_pruned_total[1h]))",
+     "legendFormat": "control {{table}}"
+    },
+    {
+     "refId": "B",
+     "expr": "sum by (table) (increase(unio_runtime_retention_pruned_total[1h]))",
+     "legendFormat": "runtime {{table}}"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "title": "MCP probe results (per second)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 40,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (status) (rate(unio_runtime_probes_total[5m]))",
+     "legendFormat": "{{status}}"
     }
    ]
   }

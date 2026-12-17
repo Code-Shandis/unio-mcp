@@ -1,18 +1,29 @@
 using System.Diagnostics.Metrics;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using UNIO.Application.Abstractions;
 using UNIO.Domain.Common;
 using UNIO.Infrastructure;
 using UNIO.Workers;
 
 // unio-control-workers: control-plane background jobs. Outbox relay (Control -> Runtime) and runtime-events consumer (Runtime -> Control acks / worker status).
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<ITenantContext, SystemTenantContext>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddOutboxRelay();
 builder.Services.AddRuntimeEventsConsumer();
+builder.Services.AddRetention();
 builder.Services.AddHostedService<HeartbeatWorker>();
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
-await builder.Build().RunAsync();
+
+// Metrics only: this process serves no business traffic. /metrics is scraped by Prometheus on the internal network.
+builder.Services.AddOpenTelemetry().ConfigureResource(r => r.AddService("unio-control-workers"))
+    .WithMetrics(m => m.AddRuntimeInstrumentation().AddMeter("UNIO.*").AddPrometheusExporter());
+
+var app = builder.Build();
+app.MapGet("/health/live", () => Results.Ok());
+app.MapPrometheusScrapingEndpoint("/metrics");
+await app.RunAsync();
 
 namespace UNIO.Workers
 {

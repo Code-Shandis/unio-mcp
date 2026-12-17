@@ -39,12 +39,17 @@ public static class DependencyInjection
         services.Configure<EgressOptions>(config.GetSection(EgressOptions.Section));
         services.AddSingleton<IEndpointGuard, EgressGuard>();
         services.Configure<MessagingOptions>(config.GetSection(MessagingOptions.Section));
+        services.Configure<RetentionOptions>(config.GetSection(RetentionOptions.Section));
         return services;
     }
 
     /// <summary>Control-plane worker role: publishes the outbox to the message broker.</summary>
     public static IServiceCollection AddOutboxRelay(this IServiceCollection services) =>
-        services.AddHostedService<OutboxRelayService>();
+        services.AddHostedService<OutboxRelayService>().AddHostedService<OutboxMetricsSampler>();
+
+    /// <summary>Control-plane worker role: prunes published outbox rows, old inbox dedupe rows and stale worker registrations.</summary>
+    public static IServiceCollection AddRetention(this IServiceCollection services) =>
+        services.AddHostedService<RetentionService>();
 
     /// <summary>Control-plane worker role: consumes acknowledgements and worker status from the Runtime plane.</summary>
     public static IServiceCollection AddRuntimeEventsConsumer(this IServiceCollection services) =>
