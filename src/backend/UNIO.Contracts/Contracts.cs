@@ -39,6 +39,7 @@ public static class MessageTypes
     public const string McpServerConfigAck = "mcp-server.config-ack";
     public const string WorkerStatus = "runtime.worker-status";
     public const string McpServerHealth = "mcp-server.health";
+    public const string McpServerCatalog = "mcp-server.catalog";
     public static string RoutingKey(string type, int version) => $"{type}.v{version}";
 }
 
@@ -81,6 +82,20 @@ public sealed record WorkerStatusV1(Guid InstanceId, string Role, string BuildVe
 public sealed record McpServerHealthV1(Guid ServerId, Guid TenantId, long ConfigVersion, string Status, string? Error, int ToolCount, long LatencyMs, DateTimeOffset CheckedAt)
 {
     public const int Version = 1;
+}
+
+/// <summary>One discovered tool, resource or prompt. Name is the tool/prompt name or the resource URI.</summary>
+public sealed record CatalogItem(string Name, string? Description);
+
+/// <summary>
+/// Runtime -> Control: what a server offers (tools, resources, prompts) and the protocol it negotiated. Sent when the catalog changes
+/// and at least hourly; latest DiscoveredAt wins. Lists are capped by the sender.
+/// </summary>
+public sealed record McpServerCatalogV1(Guid ServerId, Guid TenantId, long ConfigVersion, string? ProtocolVersion, string? ServerName, string? ServerVersion,
+    IReadOnlyList<CatalogItem> Tools, IReadOnlyList<CatalogItem> Resources, IReadOnlyList<CatalogItem> Prompts, DateTimeOffset DiscoveredAt)
+{
+    public const int Version = 1;
+    public const int MaxItems = 200;
 }
 
 public static class EnvelopeJson

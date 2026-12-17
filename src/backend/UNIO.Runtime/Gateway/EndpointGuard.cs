@@ -9,6 +9,28 @@ public sealed class GatewayOptions
     /// <summary>Allow loopback/private/link-local targets. Off by default (SSRF protection); enable only for local development.</summary>
     public bool AllowPrivateNetworks { get; set; }
     public int ProbeIntervalSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Directory holding file-based secrets, one sub-directory per tenant (<c>&lt;dir&gt;/&lt;tenantId&gt;/&lt;name&gt;</c>), e.g. a Docker/Kubernetes secrets mount.
+    /// </summary>
+    public string SecretsDirectory { get; set; } = "/run/secrets/unio";
+
+    /// <summary>
+    /// Run STDIO MCP servers as child processes of the runtime. OFF by default: it executes programs on this host.
+    /// Even when on, only commands listed in <see cref="StdioAllowedCommands"/> are started.
+    /// </summary>
+    public bool StdioEnabled { get; set; }
+    /// <summary>
+    /// Exact command names or absolute paths that STDIO servers may run. Prefer dedicated wrapper executables: an interpreter or launcher
+    /// (node, npx, python, sh, dotnet) lets the registered arguments run arbitrary code.
+    /// </summary>
+    public string[] StdioAllowedCommands { get; set; } = [];
+    /// <summary>Environment variables a child process inherits. Everything else (connection strings, signing keys...) is removed.</summary>
+    public string[] StdioInheritEnvironment { get; set; } = ["PATH", "SystemRoot", "TEMP", "TMP", "HOME", "LANG", "DOTNET_ROOT"];
+    /// <summary>Working directory for child processes. Defaults to the system temp directory.</summary>
+    public string? StdioWorkingDirectory { get; set; }
+    /// <summary>STDIO servers start a process per probe, so they are probed far less often than HTTP servers.</summary>
+    public int StdioProbeIntervalMinutes { get; set; } = 5;
 }
 
 public sealed record GuardResult(bool Allowed, string? Reason, Uri? Uri, IPAddress? PinnedAddress)

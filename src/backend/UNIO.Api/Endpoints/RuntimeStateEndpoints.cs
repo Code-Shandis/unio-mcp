@@ -17,6 +17,9 @@ public static class RuntimeStateEndpoints
         g.MapGet("/servers", async (HttpContext http, IDispatcher d, CancellationToken ct, int limit = 100) =>
             (await d.QueryAsync(new ListRuntimeServerSyncQuery(limit), ct)).ToHttp(http)).WithName("ListRuntimeServerSync");
 
+        g.MapGet("/servers/{id:guid}/catalog", async (Guid id, HttpContext http, IDispatcher d, CancellationToken ct) =>
+            (await d.QueryAsync(new GetServerCatalogQuery(id), ct)).ToHttp(http)).WithName("GetServerCatalog");
+
         return g;
     }
 }

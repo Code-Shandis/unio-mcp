@@ -66,7 +66,7 @@ public class McpProberTests : IAsyncLifetime
     {
         var b = WebApplication.CreateBuilder();
         b.WebHost.UseKestrel(k => k.Listen(IPAddress.Loopback, 0));
-        b.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<EchoToolsHolder>();
+        b.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<EchoToolsHolder>().WithResources<DocsHolder>().WithPrompts<PromptsHolder>();
         _server = b.Build();
         _server.MapMcp("/mcp");
         await _server.StartAsync();
@@ -80,6 +80,16 @@ public class McpProberTests : IAsyncLifetime
         [McpServerTool, Description("Ping")] public string Ping() => "pong";
     }
 
+    [McpServerResourceType] public sealed class DocsHolder
+    {
+        [McpServerResource(UriTemplate = "docs://readme", Name = "readme"), Description("The readme")] public string Readme() => "hello";
+    }
+
+    [McpServerPromptType] public sealed class PromptsHolder
+    {
+        [McpServerPrompt(Name = "summarize"), Description("Summarize text")] public string Summarize(string text) => "Summarize: " + text;
+    }
+
     private static McpProber Prober(bool allowPrivate) => new(new EndpointGuard(new GatewayOptions { AllowPrivateNetworks = allowPrivate }));
 
     [Fact]
@@ -89,6 +99,27 @@ public class McpProberTests : IAsyncLifetime
         Assert.True(r.Healthy, r.Error);
         Assert.Equal("healthy", r.Status);
         Assert.Equal(2, r.ToolCount);
+    }
+
+    [Fact]
+    public async Task Discovers_tools_resources_prompts_and_the_negotiated_protocol()
+    {
+        var r = await Prober(true).ProbeAsync(_url, 10, default);
+        var d = r.Discovery!;
+        Assert.NotNull(d);
+        Assert.Equal(["echo", "ping"], d.Tools.Select(t => t.Name).Order().ToArray());
+        Assert.Equal("Echo", d.Tools.Single(t => t.Name == "echo").Description);
+        Assert.Contains(d.Resources, x => x.Name == "docs://readme");
+        Assert.Contains(d.Prompts, x => x.Name == "summarize" && x.Description == "Summarize text");
+        Assert.False(string.IsNullOrWhiteSpace(d.ProtocolVersion));
+        Assert.False(string.IsNullOrWhiteSpace(d.ServerName));
+    }
+
+    [Fact]
+    public async Task Blocked_or_unreachable_probes_discover_nothing()
+    {
+        Assert.Null((await Prober(false).ProbeAsync(_url, 10, default)).Discovery);
+        Assert.Null((await Prober(true).ProbeAsync("http://127.0.0.1:1/mcp", 5, default)).Discovery);
     }
 
     [Fact]
@@ -118,7 +149,7 @@ public class ServerHealthWorkerTests(PlanesFixture fx) : IAsyncLifetime
     {
         var b = WebApplication.CreateBuilder();
         b.WebHost.UseKestrel(k => k.Listen(IPAddress.Loopback, 0));
-        b.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<McpProberTests.EchoToolsHolder>();
+        b.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<McpProberTests.EchoToolsHolder>().WithResources<McpProberTests.DocsHolder>().WithPrompts<McpProberTests.PromptsHolder>();
         _server = b.Build();
         _server.MapMcp("/mcp");
         await _server.StartAsync();
@@ -167,5 +198,14 @@ public class ServerHealthWorkerTests(PlanesFixture fx) : IAsyncLifetime
         await using var read2 = fx.RuntimeAdminDb();
         var g = await read2.ServerHealth.AsNoTracking().SingleAsync(h => h.ServerId == good);
         Assert.Equal(("healthy", 2), (g.Status, g.ToolCount));
+
+        // Catalog is stored, queued once, and an unchanged re-probe does not queue it again.
+        var cat = await read2.Catalogs.AsNoTracking().SingleAsync(c => c.ServerId == good);
+        Assert.Contains("echo", cat.Tools); Assert.Contains("docs://readme", cat.Resources); Assert.Contains("summarize", cat.Prompts);
+        Assert.False(await read2.Catalogs.AnyAsync(c => c.ServerId == blocked || c.ServerId == disabled));
+        Task<int> Queued() => read2.Outbox.AsNoTracking().CountAsync(m => m.Type == "mcp-server.catalog" && m.TenantId == cat.TenantId);
+        Assert.Equal(1, await Queued());
+        await open.RunOnceAsync(default);
+        Assert.Equal(1, await Queued());
     }
 }

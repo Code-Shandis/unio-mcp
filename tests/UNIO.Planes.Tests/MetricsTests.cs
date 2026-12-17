@@ -54,6 +54,10 @@ public sealed class MetricsTests(PlanesFixture fx)
         Assert.InRange(age, 599, 601);                  // oldest unpublished is 10 minutes old
         Assert.Equal(2, ReadGauge("UNIO.Control.Outbox", "unio_control_outbox_pending"));
         Assert.InRange(ReadGauge("UNIO.Control.Outbox", "unio_control_outbox_oldest_pending_age_seconds"), 599, 601);
+
+        // Unpublished rows with a bogus routing key would stall every relay started by later tests.
+        await using var cleanup = new UnioDbContext(new DbContextOptionsBuilder<UnioDbContext>().UseNpgsql(fx.AdminCs).UseSnakeCaseNamingConvention().Options, new PlanesFixture.NoTenant());
+        await cleanup.Set<OutboxMessage>().Where(m => m.Type == "t").ExecuteDeleteAsync();
     }
 
     [Fact]
@@ -76,6 +80,9 @@ public sealed class MetricsTests(PlanesFixture fx)
         Assert.Equal(1, pending);
         Assert.InRange(age, 419, 421);
         Assert.Equal(1, ReadGauge("UNIO.Runtime.Outbox", "unio_runtime_outbox_pending"));
+
+        await using var cleanup = fx.RuntimeAdminDb();
+        await cleanup.Outbox.Where(m => m.Type == "t").ExecuteDeleteAsync();
     }
 
     private sealed class Factory(string cs) : IDbContextFactory<RuntimeDbContext>

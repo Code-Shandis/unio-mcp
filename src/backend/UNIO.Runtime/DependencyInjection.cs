@@ -21,7 +21,7 @@ public static class DependencyInjection
         services.Configure<UNIO.Runtime.Gateway.GatewayOptions>(config.GetSection(UNIO.Runtime.Gateway.GatewayOptions.Section));
         services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<UNIO.Runtime.Gateway.GatewayOptions>>().Value);
         services.AddSingleton<UNIO.Runtime.Gateway.EndpointGuard>(sp => new(sp.GetRequiredService<UNIO.Runtime.Gateway.GatewayOptions>()));
-        services.AddSingleton<UNIO.Runtime.Gateway.McpProber>();
+        services.AddSingleton<UNIO.Runtime.Gateway.McpProber>(sp => new(sp.GetRequiredService<UNIO.Runtime.Gateway.EndpointGuard>(), sp.GetRequiredService<UNIO.Runtime.Gateway.GatewayOptions>()));
         services.AddHostedService<UNIO.Runtime.Gateway.ServerHealthWorker>();
         services.AddSingleton<McpConfigProcessor>();
         services.AddSingleton<McpConfigConsumer>();

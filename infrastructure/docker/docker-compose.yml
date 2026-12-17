@@ -119,6 +119,7 @@ services:
       Messaging__User: ${RABBITMQ_USER}
       Messaging__Password: ${RABBITMQ_PASSWORD}
       Messaging__SigningKey: ${MESSAGE_SIGNING_KEY}
+      Gateway__StdioEnabled: ${UNIO_STDIO_ENABLED:-false}   # also needs Gateway__StdioAllowedCommands__0=<command> and an image that contains it
       Gateway__AllowPrivateNetworks: ${UNIO_GATEWAY_ALLOW_PRIVATE:-false}   # SSRF guard for outbound MCP connections; true only to probe servers on your own network
       Otel__Endpoint: http://otel-collector:4317
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317

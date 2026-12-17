@@ -24,12 +24,29 @@ public sealed record RuntimeStatusDto(int WorkersOnline, int WorkersTotal, DateT
 public sealed record RuntimeServerSyncDto(Guid ServerId, string Name, string Environment, long DesiredConfigVersion, long? AckedConfigVersion, DateTimeOffset? AckedAt, string SyncState,
     string Health, string? HealthError, int? ToolCount, long? LatencyMs, DateTimeOffset? HealthCheckedAt);
 
+public sealed record CatalogEntryDto(string Name, string? Description);
+
+/// <summary>What a server offers, as last discovered by the runtime. Stale means the runtime has not refreshed it within the allowed window.</summary>
+public sealed record ServerCatalogDto(Guid ServerId, bool Discovered, bool Stale, string? ProtocolVersion, string? ServerName, string? ServerVersion,
+    IReadOnlyList<CatalogEntryDto> Tools, IReadOnlyList<CatalogEntryDto> Resources, IReadOnlyList<CatalogEntryDto> Prompts, DateTimeOffset? DiscoveredAt);
+
+public sealed record GetServerCatalogQuery(Guid ServerId) : IQuery<ServerCatalogDto>;
+
 public sealed record GetRuntimeStatusQuery : IQuery<RuntimeStatusDto>;
 public sealed record ListRuntimeServerSyncQuery(int Limit = 100) : IQuery<IReadOnlyList<RuntimeServerSyncDto>>;
 
 internal sealed class GetRuntimeStatusHandler(IRuntimeStateReader reader) : IQueryHandler<GetRuntimeStatusQuery, RuntimeStatusDto>
 {
     public async Task<Result<RuntimeStatusDto>> HandleAsync(GetRuntimeStatusQuery q, CancellationToken ct) => await reader.GetStatusAsync(ct);
+}
+
+internal sealed class GetServerCatalogHandler(IRuntimeStateReader reader) : IQueryHandler<GetServerCatalogQuery, ServerCatalogDto>
+{
+    public async Task<Result<ServerCatalogDto>> HandleAsync(GetServerCatalogQuery q, CancellationToken ct)
+    {
+        var c = await reader.GetServerCatalogAsync(q.ServerId, ct);
+        return c is null ? Error.NotFound("mcp_server.not_found", "MCP server not found.") : c;
+    }
 }
 
 internal sealed class ListRuntimeServerSyncHandler(IRuntimeStateReader reader) : IQueryHandler<ListRuntimeServerSyncQuery, IReadOnlyList<RuntimeServerSyncDto>>

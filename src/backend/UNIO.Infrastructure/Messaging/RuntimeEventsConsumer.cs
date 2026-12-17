@@ -71,7 +71,8 @@ public sealed class RuntimeEventsConsumer(IServiceScopeFactory scopes, IOptions<
             try { env = JsonSerializer.Deserialize<MessageEnvelope>(ea.Body.Span, EnvelopeJson.Options); } catch (JsonException) { env = null; }
             var supported = env is not null && ((env.Type == MessageTypes.McpServerConfigAck && env.Version == McpServerConfigAckV1.Version)
                                              || (env.Type == MessageTypes.WorkerStatus && env.Version == WorkerStatusV1.Version)
-                                             || (env.Type == MessageTypes.McpServerHealth && env.Version == McpServerHealthV1.Version));
+                                             || (env.Type == MessageTypes.McpServerHealth && env.Version == McpServerHealthV1.Version)
+                                             || (env.Type == MessageTypes.McpServerCatalog && env.Version == McpServerCatalogV1.Version));
             if (!supported) { await Reject(ch, tag, "unsupported", stop); return; }
 
             try { await ApplyAsync(env!, stop); }
@@ -137,6 +138,26 @@ public sealed class RuntimeEventsConsumer(IServiceScopeFactory scopes, IOptions<
                     ON CONFLICT (server_id) DO UPDATE SET config_version = EXCLUDED.config_version, status = EXCLUDED.status, error = EXCLUDED.error,
                         tool_count = EXCLUDED.tool_count, latency_ms = EXCLUDED.latency_ms, checked_at = EXCLUDED.checked_at, received_at = now()
                     WHERE runtime_server_health.checked_at <= EXCLUDED.checked_at
+                    """, token);
+            }
+            else if (env.Type == MessageTypes.McpServerCatalog)
+            {
+                var c = env.Payload.Deserialize<McpServerCatalogV1>(EnvelopeJson.Options) ?? throw new InvalidDataException("Empty payload.");
+                if (c.TenantId != env.TenantId || env.TenantId == Guid.Empty) throw new InvalidDataException("Envelope tenant does not match payload tenant.");
+                // The sender caps lists, but Control never trusts that: oversized catalogs are invalid, not truncated silently.
+                if (c.Tools.Count > McpServerCatalogV1.MaxItems || c.Resources.Count > McpServerCatalogV1.MaxItems || c.Prompts.Count > McpServerCatalogV1.MaxItems)
+                    throw new InvalidDataException("Catalog exceeds the item limit.");
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.tenant_id', {env.TenantId.ToString()}, true)", token);
+                if (!await TryRecordAsync(db, env, token)) { await tx.RollbackAsync(token); return; }
+                var tools = JsonSerializer.Serialize(c.Tools, EnvelopeJson.Options); var resources = JsonSerializer.Serialize(c.Resources, EnvelopeJson.Options); var prompts = JsonSerializer.Serialize(c.Prompts, EnvelopeJson.Options);
+                var proto = c.ProtocolVersion is { Length: > 40 } p ? p[..40] : c.ProtocolVersion; var sname = c.ServerName is { Length: > 200 } n ? n[..200] : c.ServerName; var sver = c.ServerVersion is { Length: > 100 } v2 ? v2[..100] : c.ServerVersion;
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO runtime_server_catalog (server_id, tenant_id, config_version, protocol_version, server_name, server_version, tools, resources, prompts, discovered_at, received_at)
+                    VALUES ({c.ServerId}, {c.TenantId}, {c.ConfigVersion}, {proto}, {sname}, {sver}, {tools}::jsonb, {resources}::jsonb, {prompts}::jsonb, {c.DiscoveredAt}, now())
+                    ON CONFLICT (server_id) DO UPDATE SET config_version = EXCLUDED.config_version, protocol_version = EXCLUDED.protocol_version, server_name = EXCLUDED.server_name,
+                        server_version = EXCLUDED.server_version, tools = EXCLUDED.tools, resources = EXCLUDED.resources, prompts = EXCLUDED.prompts,
+                        discovered_at = EXCLUDED.discovered_at, received_at = now()
+                    WHERE runtime_server_catalog.discovered_at <= EXCLUDED.discovered_at
                     """, token);
             }
             else

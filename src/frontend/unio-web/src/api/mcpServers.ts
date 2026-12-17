@@ -38,8 +38,20 @@ export const registerSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(120, 'At most 120 characters'),
   description: z.string().max(2000).optional(),
   environment: z.enum(environments),
-  endpoint: z.string().trim().url('Enter a valid http(s) URL').refine((u) => /^https?:\/\//i.test(u), 'Only http(s) endpoints are supported'),
+  transport: z.enum(['StreamableHttp', 'Stdio']),
+  endpoint: z.string().trim().optional(),
+  command: z.string().trim().max(500).optional(),
+  /** One argument per line, so arguments containing spaces need no quoting. */
+  args: z.string().optional(),
+  /** A reference such as env:NAME or file:NAME — never the secret itself. */
+  credentialSecretRef: z.string().trim().max(300).regex(/^((env|file):[A-Za-z0-9._-]{1,100})?$/, 'Use a reference such as env:NAME or file:NAME, not the secret value').optional(),
   tags: z.string().optional(),
+}).superRefine((v, ctx) => {
+  if (v.transport === 'StreamableHttp') {
+    if (!v.endpoint || !/^https?:\/\/\S+$/i.test(v.endpoint)) ctx.addIssue({ code: 'custom', path: ['endpoint'], message: 'Enter a valid http(s) URL' })
+  } else if (!v.command) {
+    ctx.addIssue({ code: 'custom', path: ['command'], message: 'A command is required' })
+  }
 })
 export type RegisterForm = z.infer<typeof registerSchema>
 
@@ -65,8 +77,12 @@ export function useRegisterServer() {
     mutationFn: (f: RegisterForm) => api<McpServer>('/api/v1/mcp-servers', {
       method: 'POST',
       body: JSON.stringify({
-        name: f.name, description: f.description || null, transport: 'StreamableHttp', environment: f.environment,
-        endpoint: f.endpoint, tags: (f.tags ?? '').split(',').map((t) => t.trim()).filter(Boolean),
+        name: f.name, description: f.description || null, transport: f.transport, environment: f.environment,
+        endpoint: f.transport === 'StreamableHttp' ? f.endpoint : null,
+        command: f.transport === 'Stdio' ? f.command : null,
+        arguments: f.transport === 'Stdio' ? (f.args ?? '').split(/\r?\n/).map((a) => a.trim()).filter(Boolean) : null,
+        credentialSecretRef: f.credentialSecretRef || null,
+        tags: (f.tags ?? '').split(',').map((t) => t.trim()).filter(Boolean),
       }),
     }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.all }),

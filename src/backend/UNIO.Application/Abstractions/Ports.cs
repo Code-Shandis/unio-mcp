@@ -40,4 +40,6 @@ public interface IRuntimeStateReader
 {
     Task<UNIO.Application.Runtime.RuntimeStatusDto> GetStatusAsync(CancellationToken ct);
     Task<IReadOnlyList<UNIO.Application.Runtime.RuntimeServerSyncDto>> GetServerSyncAsync(int limit, CancellationToken ct);
+    /// <summary>Null when the server does not exist for the current tenant; a catalog with Discovered=false when it exists but nothing was reported yet.</summary>
+    Task<UNIO.Application.Runtime.ServerCatalogDto?> GetServerCatalogAsync(Guid serverId, CancellationToken ct);
 }

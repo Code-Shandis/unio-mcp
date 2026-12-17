@@ -55,5 +55,6 @@ public static class RabbitTopology
         await ch.QueueBindAsync(Topology.RuntimeEventsQueue, Topology.RuntimeExchange, $"{MessageTypes.McpServerConfigAck}.#", cancellationToken: ct);
         await ch.QueueBindAsync(Topology.RuntimeEventsQueue, Topology.RuntimeExchange, $"{MessageTypes.WorkerStatus}.#", cancellationToken: ct);
         await ch.QueueBindAsync(Topology.RuntimeEventsQueue, Topology.RuntimeExchange, $"{MessageTypes.McpServerHealth}.#", cancellationToken: ct);
+        await ch.QueueBindAsync(Topology.RuntimeEventsQueue, Topology.RuntimeExchange, $"{MessageTypes.McpServerCatalog}.#", cancellationToken: ct);
     }
 }

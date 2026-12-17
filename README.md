@@ -71,6 +71,22 @@ Open **http://localhost:5173** → click **Sign in** (development sign-in; a ten
 | Runtime host | http://localhost:8081 (`/health/ready`, `/metrics`) |
 | PostgreSQL / Redis / RabbitMQ | `localhost:55432` / `56379` / `55672` (UI `55673`; change in `.env`) |
 
+### Observability and logins
+
+Start the monitoring stack too: `... up -d prometheus alertmanager grafana tempo loki otel-collector`. Every port is bound to `127.0.0.1` (this machine only).
+
+| Service | URL | Username | Password |
+|---|---|---|---|
+| Web UI | http://localhost:5173 | none (dev sign-in button) | none |
+| Grafana (dashboards) | http://localhost:3000 | `admin` | `GRAFANA_ADMIN_PASSWORD` in `.env` |
+| RabbitMQ management | http://localhost:55673 | `RABBITMQ_USER` (default `unio`) | `RABBITMQ_PASSWORD` in `.env` |
+| Prometheus (metrics, alert rules) | http://localhost:9090 | none | none |
+| Alertmanager (active alerts) | http://localhost:9093 | none | none |
+| PostgreSQL | `localhost:55432`, database `unio` | `unio_admin` (migrations), `unio_app` (Control), `unio_runtime` (Runtime) | `POSTGRES_ADMIN_PASSWORD`, `UNIO_APP_PASSWORD`, `UNIO_RUNTIME_PASSWORD` |
+| Redis | `localhost:56379` | none | none |
+
+Passwords are **never stored in the repository**. They come from your local `.env` (copied from `.env.example`, which holds `change-me-*` placeholders — replace them before exposing anything beyond your own machine). Prometheus and Alertmanager have no login because they are reachable only from `localhost`; put an authenticating reverse proxy in front before publishing those ports. Alertmanager does not send notifications yet, so alerts appear only in its UI.
+
 > 💡 When registering a server, use a **public** URL. Private/loopback addresses are blocked on purpose (see [SECURITY.md](SECURITY.md)).
 > To allow in-cluster hosts, add them to `Egress:AllowedHosts`.
 
@@ -114,8 +130,10 @@ More: [solution architecture](docs/architecture/00-solution-architecture.md) (di
 
 1. **Tenant isolation, three layers** — the tenant id is read *only* from the validated token; every query is filtered by EF; PostgreSQL RLS enforces it again under a non-superuser role.
 2. **SSRF guard** — user-supplied endpoints must resolve to public addresses.
-3. **No secrets in the repo** — `.env` is git-ignored; production secrets belong in a vault.
-4. Found a vulnerability? Please follow [SECURITY.md](SECURITY.md).
+3. **Credentials are references** — a server's credential is entered as `env:NAME` or `file:NAME`; the secret itself lives only in the runtime (per tenant) and is sent over https only. Pasting a real token is rejected.
+4. **STDIO is opt-in** — running local MCP servers executes programs on the runtime host, so it is off by default, restricted to an allow-list, started without a shell and with a scrubbed environment. Read [ADR-0010](docs/architecture/adr/0010-credentials-and-stdio-gateway.md) before enabling it.
+5. **No secrets in the repo** — `.env` is git-ignored; production secrets belong in a vault.
+6. Found a vulnerability? Please follow [SECURITY.md](SECURITY.md).
 
 ## Project layout
 

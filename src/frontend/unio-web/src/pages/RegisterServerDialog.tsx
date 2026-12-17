@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { ApiError } from '../api/client'
 import { environments, registerSchema, useRegisterServer, type RegisterForm } from '../api/mcpServers'
 
@@ -8,8 +8,9 @@ export function RegisterServerDialog({ open, onClose }: { open: boolean; onClose
   const register = useRegisterServer()
   const { control, register: field, handleSubmit, reset, setError, formState: { errors } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: '', description: '', environment: 'Development', endpoint: '', tags: '' },
+    defaultValues: { name: '', description: '', environment: 'Development', transport: 'StreamableHttp', endpoint: '', command: '', args: '', credentialSecretRef: '', tags: '' },
   })
+  const transport = useWatch({ control, name: 'transport' })
 
   const close = () => { reset(); register.reset(); onClose() }
 
@@ -39,8 +40,24 @@ export function RegisterServerDialog({ open, onClose }: { open: boolean; onClose
             <Alert severity="error">{apiError.message}{apiError.problem.correlationId && ` (ref ${apiError.problem.correlationId})`}</Alert>
           )}
           <TextField label="Name" required autoFocus {...field('name')} error={!!errors.name} helperText={errors.name?.message} />
-          <TextField label="Endpoint URL" required placeholder="https://mcp.example.com/mcp" {...field('endpoint')}
-            error={!!errors.endpoint} helperText={errors.endpoint?.message ?? 'Streamable HTTP endpoint. Private and metadata addresses are blocked.'} />
+          <Controller name="transport" control={control} render={({ field: f }) => (
+            <TextField select label="Transport" {...f}>
+              <MenuItem value="StreamableHttp">Streamable HTTP (remote endpoint)</MenuItem>
+              <MenuItem value="Stdio">STDIO (local process)</MenuItem>
+            </TextField>
+          )} />
+          {transport === 'StreamableHttp' ? (
+            <TextField label="Endpoint URL" required placeholder="https://mcp.example.com/mcp" {...field('endpoint')}
+              error={!!errors.endpoint} helperText={errors.endpoint?.message ?? 'Streamable HTTP endpoint. Private and metadata addresses are blocked.'} />
+          ) : (
+            <>
+              <TextField label="Command" required placeholder="my-mcp-server" {...field('command')}
+                error={!!errors.command} helperText={errors.command?.message ?? 'Must be on the runtime\'s allowlist; STDIO is disabled on the runtime by default.'} />
+              <TextField label="Arguments" multiline minRows={2} placeholder="one argument per line" {...field('args')} />
+            </>
+          )}
+          <TextField label="Credential reference" placeholder="env:MY_TOKEN" {...field('credentialSecretRef')}
+            error={!!errors.credentialSecretRef} helperText={errors.credentialSecretRef?.message ?? 'Optional. Names a secret held by the runtime; the secret value is never entered or stored here.'} />
           <Controller name="environment" control={control} render={({ field: f }) => (
             <TextField select label="Environment" {...f}>{environments.map((e) => <MenuItem key={e} value={e}>{e}</MenuItem>)}</TextField>
           )} />

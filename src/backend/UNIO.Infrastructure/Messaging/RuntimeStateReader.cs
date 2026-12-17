@@ -11,6 +11,9 @@ internal sealed class RuntimeStateReader(UnioDbContext db) : IRuntimeStateReader
     /// <summary>The runtime re-reports health at least every 5 minutes; three missed heartbeats = stale.</summary>
     private static readonly TimeSpan HealthFreshness = TimeSpan.FromMinutes(15);
 
+    /// <summary>Catalogs are refreshed at least hourly while the server is healthy; two missed refreshes = stale.</summary>
+    private static readonly TimeSpan CatalogFreshness = TimeSpan.FromHours(2);
+
     private static readonly TimeSpan OnlineWindow = TimeSpan.FromSeconds(30);
 
     public async Task<RuntimeStatusDto> GetStatusAsync(CancellationToken ct)
@@ -39,6 +42,18 @@ internal sealed class RuntimeStateReader(UnioDbContext db) : IRuntimeStateReader
                 x.Acked is { } a && a >= x.Desired ? SyncStates.InSync : SyncStates.Pending,
                 health, x.HealthError, x.ToolCount, x.LatencyMs, x.HealthCheckedAt);
         }).ToList();
+    }
+
+    public async Task<ServerCatalogDto?> GetServerCatalogAsync(Guid serverId, CancellationToken ct)
+    {
+        // McpServers carries the tenant filter: another tenant's server id is indistinguishable from a missing one.
+        if (!await db.McpServers.AsNoTracking().AnyAsync(s => s.Id == serverId, ct)) return null;
+        var c = await db.RuntimeServerCatalogs.AsNoTracking().FirstOrDefaultAsync(x => x.ServerId == serverId, ct);
+        if (c is null) return new ServerCatalogDto(serverId, false, false, null, null, null, [], [], [], null);
+        static IReadOnlyList<CatalogEntryDto> Parse(string json) =>
+            System.Text.Json.JsonSerializer.Deserialize<List<CatalogEntryDto>>(json, UNIO.Contracts.EnvelopeJson.Options) ?? [];
+        return new ServerCatalogDto(serverId, true, DateTimeOffset.UtcNow - c.DiscoveredAt > CatalogFreshness, c.ProtocolVersion, c.ServerName, c.ServerVersion,
+            Parse(c.Tools), Parse(c.Resources), Parse(c.Prompts), c.DiscoveredAt);
     }
 
     // Both sides carry the tenant filter (EF) and RLS (PostgreSQL); the left join keeps servers the runtime has never acknowledged.

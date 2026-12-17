@@ -14,6 +14,7 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<RuntimeServerState> RuntimeServerStates => Set<RuntimeServerState>();
     public DbSet<RuntimeServerHealth> RuntimeServerHealths => Set<RuntimeServerHealth>();
+    public DbSet<RuntimeServerCatalog> RuntimeServerCatalogs => Set<RuntimeServerCatalog>();
     public DbSet<RuntimeWorker> RuntimeWorkers => Set<RuntimeWorker>();
     public DbSet<ControlInboxMessage> ControlInbox => Set<ControlInboxMessage>();
 
@@ -53,6 +54,18 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
             e.HasKey(x => x.ServerId);
             e.Property(x => x.Status).HasMaxLength(32).IsRequired();
             e.Property(x => x.Error).HasMaxLength(500);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenant);
+        });
+        b.Entity<RuntimeServerCatalog>(e =>
+        {
+            e.ToTable("runtime_server_catalog");
+            e.HasKey(x => x.ServerId);
+            e.Property(x => x.ProtocolVersion).HasMaxLength(40);
+            e.Property(x => x.ServerName).HasMaxLength(200);
+            e.Property(x => x.ServerVersion).HasMaxLength(100);
+            e.Property(x => x.Tools).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.Resources).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.Prompts).HasColumnType("jsonb").IsRequired();
             e.HasQueryFilter(x => x.TenantId == CurrentTenant);
         });
         b.Entity<RuntimeWorker>(e =>

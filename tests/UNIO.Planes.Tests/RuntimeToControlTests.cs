@@ -71,6 +71,58 @@ public class RuntimeToControlTests(PlanesFixture fx)
         Assert.NotEqual("blocked", s.Health);                                          // public address passes the egress guard
     }
 
+    private static MessageEnvelope CatalogEnvelope(Guid server, Guid tenant, DateTimeOffset at, params string[] tools) =>
+        new(Guid.NewGuid(), MessageTypes.McpServerCatalog, 1, tenant, "corr-cat", null, DateTimeOffset.UtcNow,
+            JsonSerializer.SerializeToElement(new McpServerCatalogV1(server, tenant, 1, "2025-06-18", "demo", "1.2", tools.Select(n => new CatalogItem(n, n + " tool")).ToList(),
+                [new CatalogItem("docs://readme", null)], [], at), EnvelopeJson.Options));
+
+    private record Catalog(bool Discovered, bool Stale, string? ProtocolVersion, string? ServerName, List<Entry> Tools, List<Entry> Resources, List<Entry> Prompts);
+    private record Entry(string Name, string? Description);
+
+    [Fact]
+    public async Task Catalog_reaches_control_is_tenant_isolated_and_older_reports_never_win()
+    {
+        using var api = fx.StartControlApi();
+        using var workers = await fx.StartControlWorkersAsync();
+        var tenantA = Guid.NewGuid(); var tenantB = Guid.NewGuid();
+        using var a = api.ClientFor(tenantA); using var b = api.ClientFor(tenantB);
+        var id = await CreateAsync(a, "catalog-flow");
+        var (ch, conn) = await RabbitAsync();
+        await using var _c = conn; await using var _ch = ch;
+
+        var none = await a.GetFromJsonAsync<Catalog>($"/api/v1/runtime/servers/{id}/catalog", EnvelopeJson.Options);
+        Assert.False(none!.Discovered);                                  // exists, nothing reported yet
+
+        var t = DateTimeOffset.UtcNow;
+        await PublishRuntimeEventAsync(ch, CatalogEnvelope(id, tenantA, t, "alpha", "beta"));
+        var cat = await fx.EventuallyAsync(() => a.GetFromJsonAsync<Catalog>($"/api/v1/runtime/servers/{id}/catalog", EnvelopeJson.Options), x => x is { Discovered: true });
+        Assert.Equal(["alpha", "beta"], cat!.Tools.Select(x => x.Name).ToArray());
+        Assert.Equal(("2025-06-18", "demo", false), (cat.ProtocolVersion, cat.ServerName, cat.Stale));
+        Assert.Single(cat.Resources);
+
+        await PublishRuntimeEventAsync(ch, CatalogEnvelope(id, tenantA, t.AddMinutes(-5), "stale-one"));   // delayed, older
+        await Task.Delay(1500);
+        Assert.Equal(2, (await a.GetFromJsonAsync<Catalog>($"/api/v1/runtime/servers/{id}/catalog", EnvelopeJson.Options))!.Tools.Count);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await b.GetAsync($"/api/v1/runtime/servers/{id}/catalog")).StatusCode);   // other tenants cannot see it
+    }
+
+    [Fact]
+    public async Task Catalog_over_the_item_limit_is_rejected_not_stored()
+    {
+        using var api = fx.StartControlApi();
+        using var workers = await fx.StartControlWorkersAsync();
+        var tenant = Guid.NewGuid();
+        using var c = api.ClientFor(tenant);
+        var id = await CreateAsync(c, "catalog-big");
+        var (ch, conn) = await RabbitAsync();
+        await using var _c = conn; await using var _ch = ch;
+
+        await PublishRuntimeEventAsync(ch, CatalogEnvelope(id, tenant, DateTimeOffset.UtcNow, Enumerable.Range(0, McpServerCatalogV1.MaxItems + 1).Select(i => "t" + i).ToArray()));
+        await Task.Delay(2000);
+        Assert.False((await c.GetFromJsonAsync<Catalog>($"/api/v1/runtime/servers/{id}/catalog", EnvelopeJson.Options))!.Discovered);
+    }
+
     [Fact]
     public async Task Health_is_tenant_isolated_and_older_reports_never_overwrite_newer_ones()
     {

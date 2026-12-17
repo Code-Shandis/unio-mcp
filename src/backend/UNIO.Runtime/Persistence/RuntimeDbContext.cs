@@ -38,6 +38,23 @@ public sealed class McpServerHealth
     public DateTimeOffset? ReportedAt { get; set; }
 }
 
+/// <summary>Latest discovered tools/resources/prompts per server. Kept across failed probes so the last known catalog stays available.</summary>
+public sealed class McpServerCatalog
+{
+    public Guid ServerId { get; set; }
+    public Guid TenantId { get; set; }
+    public long ConfigVersion { get; set; }
+    public string ContentHash { get; set; } = "";
+    public string? ProtocolVersion { get; set; }
+    public string? ServerName { get; set; }
+    public string? ServerVersion { get; set; }
+    public string Tools { get; set; } = "[]";       // jsonb
+    public string Resources { get; set; } = "[]";   // jsonb
+    public string Prompts { get; set; } = "[]";     // jsonb
+    public DateTimeOffset DiscoveredAt { get; set; }
+    public DateTimeOffset? ReportedAt { get; set; }
+}
+
 public sealed class InboxMessage
 {
     public Guid MessageId { get; set; }
@@ -68,6 +85,7 @@ public sealed class RuntimeDbContext(DbContextOptions<RuntimeDbContext> options)
     public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
     public DbSet<McpServerHealth> ServerHealth => Set<McpServerHealth>();
     public DbSet<RuntimeOutboxMessage> Outbox => Set<RuntimeOutboxMessage>();
+    public DbSet<McpServerCatalog> Catalogs => Set<McpServerCatalog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -107,6 +125,18 @@ public sealed class RuntimeDbContext(DbContextOptions<RuntimeDbContext> options)
             e.HasKey(x => x.ServerId);
             e.Property(x => x.Status).HasMaxLength(32).IsRequired();
             e.Property(x => x.Error).HasMaxLength(500);
+        });
+        b.Entity<McpServerCatalog>(e =>
+        {
+            e.ToTable("mcp_server_catalog");
+            e.HasKey(x => x.ServerId);
+            e.Property(x => x.ContentHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.ProtocolVersion).HasMaxLength(40);
+            e.Property(x => x.ServerName).HasMaxLength(200);
+            e.Property(x => x.ServerVersion).HasMaxLength(100);
+            e.Property(x => x.Tools).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.Resources).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.Prompts).HasColumnType("jsonb").IsRequired();
         });
         b.Entity<InboxMessage>(e =>
         {

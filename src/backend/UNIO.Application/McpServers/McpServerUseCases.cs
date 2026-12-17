@@ -32,7 +32,10 @@ public sealed class RegisterMcpServerValidator : AbstractValidator<RegisterMcpSe
         RuleFor(x => x.Arguments).Must(a => a is null || a.Length <= 50).WithMessage("At most 50 arguments.");
         RuleFor(x => x.Tags).Must(t => t is null || t.Length <= 20).WithMessage("At most 20 tags.");
         RuleFor(x => x.Group).MaximumLength(80);
-        RuleFor(x => x.CredentialSecretRef).MaximumLength(300);
+        // A reference to a secret the runtime holds, never the secret itself: this value is stored and published to the runtime in clear text.
+        RuleFor(x => x.CredentialSecretRef).MaximumLength(300)
+            .Matches(@"^(env|file):[A-Za-z0-9._-]{1,100}$").When(x => !string.IsNullOrEmpty(x.CredentialSecretRef))
+            .WithMessage("Credential must be a reference such as env:NAME or file:NAME, not the secret value.");
     }
 }
 

@@ -17,6 +17,7 @@ public sealed class ServerHealthWorker(IDbContextFactory<RuntimeDbContext> dbs, 
     private static readonly Histogram<double> Latency = Meter.CreateHistogram<double>("unio_runtime_probe_duration_ms");
     private const int MaxParallel = 8;
     private static readonly TimeSpan HeartbeatEvery = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan CatalogRefreshEvery = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -36,14 +37,22 @@ public sealed class ServerHealthWorker(IDbContextFactory<RuntimeDbContext> dbs, 
         List<McpServerConfigRecord> targets;
         await using (var db = await dbs.CreateDbContextAsync(ct))
         {
-            targets = await db.McpServerConfigs.AsNoTracking().Where(x => x.Enabled && !x.Removed && x.Transport == "StreamableHttp").ToListAsync(ct);
+            targets = await db.McpServerConfigs.AsNoTracking().Where(x => x.Enabled && !x.Removed && (x.Transport == "StreamableHttp" || x.Transport == "Stdio")).ToListAsync(ct);
             // Drop health rows for servers that are gone or no longer probed so stale "healthy" never lingers.
             var ids = targets.Select(t => t.ServerId).ToList();
             await db.ServerHealth.Where(h => !ids.Contains(h.ServerId)).ExecuteDeleteAsync(ct);
+            await db.Catalogs.Where(c => !ids.Contains(c.ServerId)).ExecuteDeleteAsync(ct);
         }
         await Parallel.ForEachAsync(targets, new ParallelOptions { MaxDegreeOfParallelism = MaxParallel, CancellationToken = ct }, async (t, token) =>
         {
-            var r = await prober.ProbeAsync(t.Endpoint, t.ConnectTimeoutSeconds, token);
+            // A STDIO probe starts a process, so it runs far less often than an HTTP probe (but immediately after a configuration change).
+            if (t.Transport == "Stdio")
+            {
+                await using var peek = await dbs.CreateDbContextAsync(token);
+                var last = await peek.ServerHealth.AsNoTracking().FirstOrDefaultAsync(h => h.ServerId == t.ServerId, token);
+                if (last is not null && last.ConfigVersion == t.ConfigVersion && DateTimeOffset.UtcNow - last.CheckedAt < TimeSpan.FromMinutes(Math.Max(1, options.Value.StdioProbeIntervalMinutes))) return;
+            }
+            var r = await prober.ProbeAsync(t, token);
             Probes.Add(1, new KeyValuePair<string, object?>("status", r.Status));
             Latency.Record(r.LatencyMs);
             await using var db = await dbs.CreateDbContextAsync(token);
@@ -66,7 +75,31 @@ public sealed class ServerHealthWorker(IDbContextFactory<RuntimeDbContext> dbs, 
                     Payload = JsonSerializer.Serialize(msg, EnvelopeJson.Options), CorrelationId = Guid.NewGuid().ToString("N"), OccurredAt = now,
                 });
             }
+            if (r.Discovery is { } d) await RecordCatalogAsync(db, t, d, now, token);
             await db.SaveChangesAsync(token);
+        });
+    }
+
+    /// <summary>Stores the discovered catalog and queues it for Control only when it changed (or hourly), so an idle server costs no traffic.</summary>
+    private static async Task RecordCatalogAsync(RuntimeDbContext db, McpServerConfigRecord t, Discovery d, DateTimeOffset now, CancellationToken ct)
+    {
+        var content = JsonSerializer.Serialize(new { d.ProtocolVersion, d.ServerName, d.ServerVersion, d.Tools, d.Resources, d.Prompts }, EnvelopeJson.Options);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
+        var row = await db.Catalogs.FindAsync([t.ServerId], ct);
+        var send = row is null || row.ContentHash != hash || row.ConfigVersion != t.ConfigVersion || row.ReportedAt is null || now - row.ReportedAt >= CatalogRefreshEvery;
+        if (row is null) { row = new McpServerCatalog { ServerId = t.ServerId }; db.Catalogs.Add(row); }
+        row.TenantId = t.TenantId; row.ConfigVersion = t.ConfigVersion; row.ContentHash = hash;
+        row.ProtocolVersion = d.ProtocolVersion; row.ServerName = d.ServerName; row.ServerVersion = d.ServerVersion;
+        row.Tools = JsonSerializer.Serialize(d.Tools, EnvelopeJson.Options); row.Resources = JsonSerializer.Serialize(d.Resources, EnvelopeJson.Options); row.Prompts = JsonSerializer.Serialize(d.Prompts, EnvelopeJson.Options);
+        row.DiscoveredAt = now;
+        if (!send) return;
+        row.ReportedAt = now;
+        var msg = new McpServerCatalogV1(t.ServerId, t.TenantId, t.ConfigVersion, d.ProtocolVersion, d.ServerName, d.ServerVersion, d.Tools, d.Resources, d.Prompts, now);
+        db.Outbox.Add(new RuntimeOutboxMessage
+        {
+            Id = Guid.NewGuid(), TenantId = t.TenantId, Type = MessageTypes.McpServerCatalog, Version = McpServerCatalogV1.Version,
+            RoutingKey = MessageTypes.RoutingKey(MessageTypes.McpServerCatalog, McpServerCatalogV1.Version),
+            Payload = JsonSerializer.Serialize(msg, EnvelopeJson.Options), CorrelationId = Guid.NewGuid().ToString("N"), OccurredAt = now,
         });
     }
 }

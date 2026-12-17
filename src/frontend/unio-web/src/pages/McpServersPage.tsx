@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add'
+import ChecklistIcon from '@mui/icons-material/ChecklistOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutlineOutlined'
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
@@ -8,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { environments, statuses, useDeleteServer, useMcpServers, useToggleServer, type McpServer } from '../api/mcpServers'
 import { useRuntimeHealthById } from '../api/runtime'
 import { HealthChip } from '../components/HealthChip'
+import { ServerCatalogDialog } from '../components/ServerCatalogDialog'
 import { ConfirmDialog, ErrorAlert, PageHeader, StatusChip } from '../components/common'
 import { RegisterServerDialog } from './RegisterServerDialog'
 
@@ -22,6 +24,7 @@ export function McpServersPage() {
   const [sort, setSort] = useState<GridSortModel>([{ field: 'name', sort: 'asc' }])
   const [registerOpen, setRegisterOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<McpServer | null>(null)
+  const [catalogFor, setCatalogFor] = useState<McpServer | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => { const t = setTimeout(() => { setDebounced(search); setPaging((p) => ({ ...p, page: 0 })) }, 300); return () => clearTimeout(t) }, [search])
@@ -44,11 +47,12 @@ export function McpServersPage() {
     { field: 'tags', headerName: 'Tags', flex: 1, minWidth: 140, sortable: false,
       renderCell: (p) => <Stack direction="row" sx={{ gap: 0.5, alignItems: "center", height: "100%" }}>{(p.value as string[]).map((t) => <Chip key={t} size="small" label={t} />)}</Stack> },
     { field: 'createdAt', headerName: 'Created', width: 120, valueFormatter: (v: string) => new Date(v).toLocaleDateString() },
-    { field: 'actions', headerName: '', width: 96, minWidth: 96, sortable: false, align: 'right',
+    { field: 'actions', headerName: '', width: 128, minWidth: 128, sortable: false, align: 'right',
       renderCell: (p) => {
         const disabled = p.row.status === 'Disabled'
         return (
           <>
+            <Tooltip title="Capabilities (tools, resources, prompts)"><IconButton size="small" aria-label={`Capabilities of ${p.row.name}`} onClick={() => setCatalogFor(p.row)}><ChecklistIcon fontSize="small" /></IconButton></Tooltip>
             <Tooltip title={disabled ? 'Enable' : 'Disable'}>
               <IconButton size="small" aria-label={`${disabled ? 'Enable' : 'Disable'} ${p.row.name}`}
                 onClick={() => toggle.mutate({ id: p.row.id, enable: disabled }, { onSuccess: () => setToast(`${p.row.name} ${disabled ? 'enabled' : 'disabled'}`) })}>
@@ -97,6 +101,7 @@ export function McpServersPage() {
         </Paper>
       )}
 
+      <ServerCatalogDialog serverId={catalogFor?.id ?? null} serverName={catalogFor?.name ?? ''} onClose={() => setCatalogFor(null)} />
       <RegisterServerDialog open={registerOpen} onClose={() => setRegisterOpen(false)} />
       <ConfirmDialog open={!!pendingDelete} title="Delete MCP server?" destructive confirmLabel="Delete" busy={del.isPending}
         body={<>This removes <strong>{pendingDelete?.name}</strong> from the registry. Agents assigned to it will lose access.</>}

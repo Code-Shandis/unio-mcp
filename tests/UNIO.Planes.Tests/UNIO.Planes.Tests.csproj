@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\UNIO.TestMcpServer\UNIO.TestMcpServer.csproj" />
     <ProjectReference Include="..\..\src\backend\UNIO.Api\UNIO.Api.csproj" />
     <ProjectReference Include="..\..\src\backend\UNIO.Infrastructure\UNIO.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\backend\UNIO.Runtime\UNIO.Runtime.csproj" />

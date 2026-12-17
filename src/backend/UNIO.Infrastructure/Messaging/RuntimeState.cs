@@ -32,6 +32,22 @@ public sealed class ControlInboxMessage
     public DateTimeOffset ProcessedAt { get; set; }
 }
 
+/// <summary>Control-plane read model of what a server offers, as discovered by the runtime. Tenant-scoped (RLS).</summary>
+public sealed class RuntimeServerCatalog
+{
+    public Guid ServerId { get; set; }
+    public Guid TenantId { get; set; }
+    public long ConfigVersion { get; set; }
+    public string? ProtocolVersion { get; set; }
+    public string? ServerName { get; set; }
+    public string? ServerVersion { get; set; }
+    public string Tools { get; set; } = "[]";       // jsonb
+    public string Resources { get; set; } = "[]";   // jsonb
+    public string Prompts { get; set; } = "[]";     // jsonb
+    public DateTimeOffset DiscoveredAt { get; set; }
+    public DateTimeOffset ReceivedAt { get; set; }
+}
+
 /// <summary>Control-plane read model of the latest connectivity probe reported by the runtime. Tenant-scoped (RLS).</summary>
 public sealed class RuntimeServerHealth
 {

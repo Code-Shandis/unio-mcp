@@ -64,6 +64,9 @@ public sealed class RetentionTests(PlanesFixture fx)
         Assert.True(await check.Set<ControlInboxMessage>().AnyAsync(m => m.MessageId == freshInbox));
         Assert.False(await check.Set<RuntimeWorker>().AnyAsync(w => w.InstanceId == staleWorker));
         Assert.True(await check.Set<RuntimeWorker>().AnyAsync(w => w.InstanceId == liveWorker));
+
+        // Leave nothing behind: an unpublished row with a bogus routing key would stall every relay started by later tests.
+        await check.Set<OutboxMessage>().Where(m => m.Id == oldUnpublished || m.Id == freshPublished).ExecuteDeleteAsync();
     }
 
     [Fact]
@@ -96,6 +99,8 @@ public sealed class RetentionTests(PlanesFixture fx)
         Assert.True(await check.Outbox.AnyAsync(m => m.Id == freshPublished));
         Assert.False(await check.Inbox.AnyAsync(m => m.MessageId == oldInbox));
         Assert.True(await check.Inbox.AnyAsync(m => m.MessageId == freshInbox));
+
+        await check.Outbox.Where(m => m.Id == oldUnpublished || m.Id == freshPublished).ExecuteDeleteAsync();   // see the Control test: never leave unpublished junk
     }
 
     private sealed class RuntimeDbFactory(string cs) : IDbContextFactory<RuntimeDbContext>

@@ -20,7 +20,7 @@ export interface RuntimeServerSync {
   ackedAt: string | null
   syncState: 'InSync' | 'Pending'
   /** Latest connectivity probe reported by the runtime. 'unknown' = never reported; 'stale' = runtime stopped reporting. */
-  health: 'healthy' | 'unreachable' | 'timeout' | 'blocked' | 'unknown' | 'stale'
+  health: 'healthy' | 'unreachable' | 'timeout' | 'blocked' | 'unauthorized' | 'credential_error' | 'unknown' | 'stale'
   healthError: string | null
   toolCount: number | null
   latencyMs: number | null
@@ -38,3 +38,27 @@ export const useRuntimeHealthById = () => {
   const q = useRuntimeServers()
   return { map: new Map((Array.isArray(q.data) ? q.data : []).map((s) => [s.serverId, s])), loaded: q.isSuccess }
 }
+
+export interface CatalogEntry { name: string; description: string | null }
+
+/** What a server offers, as last discovered by the runtime. Resources are identified by URI. */
+export interface ServerCatalog {
+  serverId: string
+  discovered: boolean
+  stale: boolean
+  protocolVersion: string | null
+  serverName: string | null
+  serverVersion: string | null
+  tools: CatalogEntry[]
+  resources: CatalogEntry[]
+  prompts: CatalogEntry[]
+  discoveredAt: string | null
+}
+
+export const useServerCatalog = (serverId: string | null) =>
+  useQuery({
+    queryKey: ['runtime', 'catalog', serverId],
+    queryFn: () => api<ServerCatalog>(`/api/v1/runtime/servers/${serverId}/catalog`),
+    enabled: !!serverId,
+    refetchInterval: 30_000,
+  })
