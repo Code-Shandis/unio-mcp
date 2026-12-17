@@ -6,6 +6,8 @@ import { Box, Button, Chip, IconButton, MenuItem, Paper, Snackbar, Stack, TextFi
 import { DataGrid, type GridColDef, type GridPaginationModel, type GridSortModel } from '@mui/x-data-grid'
 import { useEffect, useMemo, useState } from 'react'
 import { environments, statuses, useDeleteServer, useMcpServers, useToggleServer, type McpServer } from '../api/mcpServers'
+import { useRuntimeHealthById } from '../api/runtime'
+import { HealthChip } from '../components/HealthChip'
 import { ConfirmDialog, ErrorAlert, PageHeader, StatusChip } from '../components/common'
 import { RegisterServerDialog } from './RegisterServerDialog'
 
@@ -26,6 +28,7 @@ export function McpServersPage() {
 
   const apiSort = sort[0] ? `${sort[0].sort === 'desc' ? '-' : ''}${sortField[sort[0].field] ?? 'name'}` : undefined
   const q = useMcpServers({ search: debounced, environment, status, sort: apiSort, page: paging.page + 1, pageSize: paging.pageSize })
+  const { map: health } = useRuntimeHealthById()
   const toggle = useToggleServer()
   const del = useDeleteServer()
 
@@ -33,6 +36,8 @@ export function McpServersPage() {
     { field: 'name', headerName: 'Name', flex: 1.2, minWidth: 180 },
     { field: 'environment', headerName: 'Environment', width: 130, sortable: false },
     { field: 'status', headerName: 'Status', width: 130, renderCell: (p) => <StatusChip status={p.value as string} /> },
+    { field: 'health', headerName: 'Runtime health', width: 140, sortable: false,
+      renderCell: (p) => { const h = health.get(p.row.id); return h ? <HealthChip server={h} /> : <Typography variant="body2" color="text.secondary">—</Typography> } },
     { field: 'hostingMode', headerName: 'Hosting', width: 120, sortable: false,
       renderCell: (p) => <Tooltip title={p.value === 'Remote' ? 'Remote endpoint: observed only, cannot be started or stopped by UNIO' : 'Supervised by UNIO'}><span>{p.value}</span></Tooltip> },
     { field: 'endpoint', headerName: 'Endpoint', flex: 1.4, minWidth: 200, sortable: false },
@@ -54,7 +59,7 @@ export function McpServersPage() {
           </>
         )
       } },
-  ], [toggle])
+  ], [toggle, health])
 
   return (
     <>

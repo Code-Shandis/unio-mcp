@@ -25,6 +25,19 @@ public sealed class McpServerConfigRecord
     public DateTimeOffset ReceivedAt { get; set; }
 }
 
+public sealed class McpServerHealth
+{
+    public Guid ServerId { get; set; }
+    public Guid TenantId { get; set; }
+    public long ConfigVersion { get; set; }
+    public string Status { get; set; } = "";
+    public string? Error { get; set; }
+    public int ToolCount { get; set; }
+    public long LatencyMs { get; set; }
+    public DateTimeOffset CheckedAt { get; set; }
+    public DateTimeOffset? ReportedAt { get; set; }
+}
+
 public sealed class InboxMessage
 {
     public Guid MessageId { get; set; }
@@ -53,6 +66,7 @@ public sealed class RuntimeDbContext(DbContextOptions<RuntimeDbContext> options)
     public const string Schema = "runtime";
     public DbSet<McpServerConfigRecord> McpServerConfigs => Set<McpServerConfigRecord>();
     public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
+    public DbSet<McpServerHealth> ServerHealth => Set<McpServerHealth>();
     public DbSet<RuntimeOutboxMessage> Outbox => Set<RuntimeOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -86,6 +100,13 @@ public sealed class RuntimeDbContext(DbContextOptions<RuntimeDbContext> options)
             e.Property(x => x.CorrelationId).HasMaxLength(100).IsRequired();
             e.Property(x => x.LastError).HasMaxLength(500);
             e.HasIndex(x => x.OccurredAt).HasFilter("published_at IS NULL").HasDatabaseName("ix_runtime_outbox_unpublished");
+        });
+        b.Entity<McpServerHealth>(e =>
+        {
+            e.ToTable("mcp_server_health");
+            e.HasKey(x => x.ServerId);
+            e.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Error).HasMaxLength(500);
         });
         b.Entity<InboxMessage>(e =>
         {

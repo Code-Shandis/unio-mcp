@@ -15,6 +15,11 @@ public static class DependencyInjection
         services.AddDbContextFactory<RuntimeDbContext>(o => o.UseNpgsql(cs, n => n.MigrationsHistoryTable("__ef_migrations_history", RuntimeDbContext.Schema).EnableRetryOnFailure(3)).UseSnakeCaseNamingConvention());
         services.Configure<MessagingOptions>(config.GetSection(MessagingOptions.Section));
         services.AddSingleton<RuntimeIdentity>();
+        services.Configure<UNIO.Runtime.Gateway.GatewayOptions>(config.GetSection(UNIO.Runtime.Gateway.GatewayOptions.Section));
+        services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<UNIO.Runtime.Gateway.GatewayOptions>>().Value);
+        services.AddSingleton<UNIO.Runtime.Gateway.EndpointGuard>(sp => new(sp.GetRequiredService<UNIO.Runtime.Gateway.GatewayOptions>()));
+        services.AddSingleton<UNIO.Runtime.Gateway.McpProber>();
+        services.AddHostedService<UNIO.Runtime.Gateway.ServerHealthWorker>();
         services.AddSingleton<McpConfigProcessor>();
         services.AddSingleton<McpConfigConsumer>();
         services.AddHostedService(sp => sp.GetRequiredService<McpConfigConsumer>());

@@ -13,7 +13,7 @@ namespace UNIO.Planes.Tests;
 public class RuntimeToControlTests(PlanesFixture fx)
 {
     private static object Body(string name) => new { name, transport = "StreamableHttp", environment = "Development", endpoint = "https://8.8.8.8/mcp" };
-    private record Sync(Guid ServerId, string Name, long DesiredConfigVersion, long? AckedConfigVersion, string SyncState);
+    private record Sync(Guid ServerId, string Name, long DesiredConfigVersion, long? AckedConfigVersion, string SyncState, string Health, string? HealthError, int? ToolCount);
     private record Status(int WorkersOnline, int WorkersTotal, int ServersTotal, int ServersInSync, int ServersPending);
 
     private async Task<Sync?> SyncOf(HttpClient c, Guid id) =>
@@ -49,6 +49,52 @@ public class RuntimeToControlTests(PlanesFixture fx)
         await using var cmd = new NpgsqlCommand("SELECT acked_config_version FROM runtime_server_state WHERE server_id = @s", c);
         cmd.Parameters.AddWithValue("s", server);
         return await cmd.ExecuteScalarAsync() as long?;
+    }
+
+
+    private static MessageEnvelope HealthEnvelope(Guid server, Guid tenant, string status, DateTimeOffset checkedAt, int tools = 0) =>
+        new(Guid.NewGuid(), MessageTypes.McpServerHealth, 1, tenant, "corr-health", null, DateTimeOffset.UtcNow,
+            JsonSerializer.SerializeToElement(new McpServerHealthV1(server, tenant, 1, status, null, tools, 12, checkedAt), EnvelopeJson.Options));
+
+    [Fact]
+    public async Task Probe_result_flows_from_runtime_to_control_and_is_shown_per_server()
+    {
+        using var api = fx.StartControlApi();
+        using var workers = await fx.StartControlWorkersAsync();
+        using var runtime = await fx.StartRuntimeAsync();
+        using var c = api.ClientFor(Guid.NewGuid());
+        var id = await CreateAsync(c, "health-flow");
+
+        var s = await fx.EventuallyAsync(() => SyncOf(c, id), x => x is { Health: not "unknown" }, seconds: 90);
+        Assert.NotNull(s);
+        Assert.Contains(s!.Health, new[] { "unreachable", "timeout", "healthy" });   // 8.8.8.8 is not an MCP server; what matters is that a verdict arrived
+        Assert.NotEqual("blocked", s.Health);                                          // public address passes the egress guard
+    }
+
+    [Fact]
+    public async Task Health_is_tenant_isolated_and_older_reports_never_overwrite_newer_ones()
+    {
+        using var api = fx.StartControlApi();
+        using var workers = await fx.StartControlWorkersAsync();
+        var tenantA = Guid.NewGuid(); var tenantB = Guid.NewGuid();
+        using var a = api.ClientFor(tenantA); using var b = api.ClientFor(tenantB);
+        var id = await CreateAsync(a, "health-order");
+        var (ch, conn) = await RabbitAsync();
+        await using var _c = conn; await using var _ch = ch;
+
+        var t = DateTimeOffset.UtcNow;
+        await PublishRuntimeEventAsync(ch, HealthEnvelope(id, tenantA, "healthy", t, tools: 3));
+        var s = await fx.EventuallyAsync(() => SyncOf(a, id), x => x is { Health: "healthy" });
+        Assert.Equal(3, s!.ToolCount);
+
+        await PublishRuntimeEventAsync(ch, HealthEnvelope(id, tenantA, "unreachable", t.AddMinutes(-5)));   // delayed, older
+        await Task.Delay(1500);
+        Assert.Equal("healthy", (await SyncOf(a, id))!.Health);
+
+        await PublishRuntimeEventAsync(ch, HealthEnvelope(id, tenantA, "unreachable", t.AddSeconds(30)));    // genuinely newer
+        Assert.NotNull(await fx.EventuallyAsync(() => SyncOf(a, id), x => x is { Health: "unreachable" }));
+
+        Assert.Null(await SyncOf(b, id));   // other tenants cannot see it
     }
 
     [Fact]

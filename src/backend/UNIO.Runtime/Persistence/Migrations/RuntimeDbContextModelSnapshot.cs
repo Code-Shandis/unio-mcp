@@ -134,6 +134,54 @@ namespace UNIO.Runtime.Persistence.Migrations
                     b.ToTable("mcp_server_config", "runtime");
                 });
 
+            modelBuilder.Entity("UNIO.Runtime.Persistence.McpServerHealth", b =>
+                {
+                    b.Property<Guid>("ServerId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("checked_at");
+
+                    b.Property<long>("ConfigVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("config_version");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("error");
+
+                    b.Property<long>("LatencyMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<DateTimeOffset?>("ReportedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("reported_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("ToolCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("tool_count");
+
+                    b.HasKey("ServerId")
+                        .HasName("pk_mcp_server_health");
+
+                    b.ToTable("mcp_server_health", "runtime");
+                });
+
             modelBuilder.Entity("UNIO.Runtime.Persistence.RuntimeOutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")

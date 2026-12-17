@@ -8,6 +8,9 @@ namespace UNIO.Infrastructure.Messaging;
 internal sealed class RuntimeStateReader(UnioDbContext db) : IRuntimeStateReader
 {
     /// <summary>A worker reports every 10s; three missed reports = offline. Uses Control's own clock (last_seen_at), never the worker's.</summary>
+    /// <summary>The runtime re-reports health at least every 5 minutes; three missed heartbeats = stale.</summary>
+    private static readonly TimeSpan HealthFreshness = TimeSpan.FromMinutes(15);
+
     private static readonly TimeSpan OnlineWindow = TimeSpan.FromSeconds(30);
 
     public async Task<RuntimeStatusDto> GetStatusAsync(CancellationToken ct)
@@ -28,8 +31,14 @@ internal sealed class RuntimeStateReader(UnioDbContext db) : IRuntimeStateReader
         var rows = await SyncQuery()
             .OrderBy(x => x.Acked != null && x.Acked >= x.Desired).ThenBy(x => x.Name)   // pending first
             .Take(limit).ToListAsync(ct);
-        return rows.Select(x => new RuntimeServerSyncDto(x.Id, x.Name, x.Environment, x.Desired, x.Acked, x.AckedAt,
-            x.Acked is { } a && a >= x.Desired ? SyncStates.InSync : SyncStates.Pending)).ToList();
+        var now = DateTimeOffset.UtcNow;
+        return rows.Select(x =>
+        {
+            var health = x.HealthStatus is null ? HealthStates.Unknown : now - x.HealthCheckedAt > HealthFreshness ? HealthStates.Stale : x.HealthStatus;
+            return new RuntimeServerSyncDto(x.Id, x.Name, x.Environment, x.Desired, x.Acked, x.AckedAt,
+                x.Acked is { } a && a >= x.Desired ? SyncStates.InSync : SyncStates.Pending,
+                health, x.HealthError, x.ToolCount, x.LatencyMs, x.HealthCheckedAt);
+        }).ToList();
     }
 
     // Both sides carry the tenant filter (EF) and RLS (PostgreSQL); the left join keeps servers the runtime has never acknowledged.
@@ -37,7 +46,11 @@ internal sealed class RuntimeStateReader(UnioDbContext db) : IRuntimeStateReader
         from s in db.McpServers.AsNoTracking()
         join a in db.RuntimeServerStates.AsNoTracking() on s.Id equals a.ServerId into acks
         from a in acks.DefaultIfEmpty()
-        select new SyncRow { Id = s.Id, Name = s.Name, Environment = s.Environment.ToString(), Desired = s.ConfigVersion, Acked = a == null ? (long?)null : a.AckedConfigVersion, AckedAt = a == null ? (DateTimeOffset?)null : a.AckedAt };
+        join h in db.RuntimeServerHealths.AsNoTracking() on s.Id equals h.ServerId into hs
+        from h in hs.DefaultIfEmpty()
+        select new SyncRow { Id = s.Id, Name = s.Name, Environment = s.Environment.ToString(), Desired = s.ConfigVersion, Acked = a == null ? (long?)null : a.AckedConfigVersion, AckedAt = a == null ? (DateTimeOffset?)null : a.AckedAt,
+            HealthStatus = h == null ? null : h.Status, HealthError = h == null ? null : h.Error, ToolCount = h == null ? (int?)null : h.ToolCount,
+            LatencyMs = h == null ? (long?)null : h.LatencyMs, HealthCheckedAt = h == null ? (DateTimeOffset?)null : h.CheckedAt };
 
     private sealed class SyncRow
     {
@@ -47,5 +60,10 @@ internal sealed class RuntimeStateReader(UnioDbContext db) : IRuntimeStateReader
         public long Desired { get; init; }
         public long? Acked { get; init; }
         public DateTimeOffset? AckedAt { get; init; }
+        public string? HealthStatus { get; init; }
+        public string? HealthError { get; init; }
+        public int? ToolCount { get; init; }
+        public long? LatencyMs { get; init; }
+        public DateTimeOffset? HealthCheckedAt { get; init; }
     }
 }

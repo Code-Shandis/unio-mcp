@@ -31,3 +31,17 @@ public sealed class ControlInboxMessage
     public string Type { get; set; } = "";
     public DateTimeOffset ProcessedAt { get; set; }
 }
+
+/// <summary>Control-plane read model of the latest connectivity probe reported by the runtime. Tenant-scoped (RLS).</summary>
+public sealed class RuntimeServerHealth
+{
+    public Guid ServerId { get; set; }
+    public Guid TenantId { get; set; }
+    public long ConfigVersion { get; set; }
+    public string Status { get; set; } = "";
+    public string? Error { get; set; }
+    public int ToolCount { get; set; }
+    public long LatencyMs { get; set; }
+    public DateTimeOffset CheckedAt { get; set; }
+    public DateTimeOffset ReceivedAt { get; set; }
+}

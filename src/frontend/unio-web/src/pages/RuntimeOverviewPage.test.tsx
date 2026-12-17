@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '../store/auth'
 import { RuntimeOverviewPage } from './RuntimeOverviewPage'
@@ -24,8 +24,8 @@ describe('RuntimeOverviewPage', () => {
       '/plane/runtime/health/ready': () => new Response('Healthy'),
       '/api/v1/runtime/status': () => json({ workersOnline: 2, workersTotal: 3, lastWorkerSeenAt: null, serversTotal: 4, serversInSync: 3, serversPending: 1 }),
       '/api/v1/runtime/servers': () => json([
-        { serverId: 'a', name: 'github-tools', environment: 'Production', desiredConfigVersion: 2, ackedConfigVersion: 2, ackedAt: null, syncState: 'InSync' },
-        { serverId: 'b', name: 'jira', environment: 'Development', desiredConfigVersion: 3, ackedConfigVersion: null, ackedAt: null, syncState: 'Pending' },
+        { serverId: 'a', name: 'github-tools', environment: 'Production', desiredConfigVersion: 2, ackedConfigVersion: 2, ackedAt: null, syncState: 'InSync', health: 'healthy', healthError: null, toolCount: 4, latencyMs: 20, healthCheckedAt: null },
+        { serverId: 'b', name: 'jira', environment: 'Development', desiredConfigVersion: 3, ackedConfigVersion: null, ackedAt: null, syncState: 'Pending', health: 'unknown', healthError: null, toolCount: null, latencyMs: null, healthCheckedAt: null },
       ]),
     })
     renderPage()
@@ -34,6 +34,8 @@ describe('RuntimeOverviewPage', () => {
     expect(await screen.findByText('github-tools')).toBeInTheDocument()
     expect(screen.getByText('In sync')).toBeInTheDocument()
     expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(within(screen.getByText('github-tools').closest('tr')!).getByText('Healthy')).toBeInTheDocument()
+    expect(screen.getByText('Not probed')).toBeInTheDocument()   // no report yet is shown as such, never as healthy
     expect(screen.getByText('—', { selector: 'td' })).toBeInTheDocument()   // never-acknowledged server shows no version, not a made-up one
   })
 

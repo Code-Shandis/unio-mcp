@@ -28,6 +28,21 @@ describe('McpServersPage', () => {
     expect(screen.getByText('Registered')).toBeInTheDocument()
   })
 
+  it('shows the health the runtime reported next to each server, and still renders when health is unavailable', async () => {
+    const id = '11111111-1111-1111-1111-111111111111'
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => String(u).startsWith('/api/v1/runtime/servers')
+      ? new Response(JSON.stringify([{ serverId: id, name: 'docs-server', environment: 'Development', desiredConfigVersion: 1, ackedConfigVersion: 1, ackedAt: null, syncState: 'InSync', health: 'unreachable', healthError: 'refused', toolCount: 0, latencyMs: 3, healthCheckedAt: null }]))
+      : page([server()]))
+    renderPage()
+    expect(await screen.findByText('Unreachable')).toBeInTheDocument()
+  })
+
+  it('renders the registry when the runtime health request fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => String(u).startsWith('/api/v1/runtime/servers') ? new Response(null, { status: 500 }) : page([server()]))
+    renderPage()
+    expect(await screen.findByText('docs-server')).toBeInTheDocument()
+  })
+
   it('shows an empty state with a call to action', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(page([]))
     renderPage()

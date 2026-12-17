@@ -70,7 +70,8 @@ public sealed class RuntimeEventsConsumer(IServiceScopeFactory scopes, IOptions<
             MessageEnvelope? env;
             try { env = JsonSerializer.Deserialize<MessageEnvelope>(ea.Body.Span, EnvelopeJson.Options); } catch (JsonException) { env = null; }
             var supported = env is not null && ((env.Type == MessageTypes.McpServerConfigAck && env.Version == McpServerConfigAckV1.Version)
-                                             || (env.Type == MessageTypes.WorkerStatus && env.Version == WorkerStatusV1.Version));
+                                             || (env.Type == MessageTypes.WorkerStatus && env.Version == WorkerStatusV1.Version)
+                                             || (env.Type == MessageTypes.McpServerHealth && env.Version == McpServerHealthV1.Version));
             if (!supported) { await Reject(ch, tag, "unsupported", stop); return; }
 
             try { await ApplyAsync(env!, stop); }
@@ -120,6 +121,22 @@ public sealed class RuntimeEventsConsumer(IServiceScopeFactory scopes, IOptions<
                     ON CONFLICT (server_id) DO UPDATE SET acked_config_version = EXCLUDED.acked_config_version, outcome = EXCLUDED.outcome,
                         runtime_instance_id = EXCLUDED.runtime_instance_id, acked_at = EXCLUDED.acked_at
                     WHERE runtime_server_state.acked_config_version < EXCLUDED.acked_config_version
+                    """, token);
+            }
+            else if (env.Type == MessageTypes.McpServerHealth)
+            {
+                var h = env.Payload.Deserialize<McpServerHealthV1>(EnvelopeJson.Options) ?? throw new InvalidDataException("Empty payload.");
+                if (h.TenantId != env.TenantId || env.TenantId == Guid.Empty) throw new InvalidDataException("Envelope tenant does not match payload tenant.");
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.tenant_id', {env.TenantId.ToString()}, true)", token);
+                if (!await TryRecordAsync(db, env, token)) { await tx.RollbackAsync(token); return; }
+                var status = h.Status.Length > 32 ? h.Status[..32] : h.Status; var err = h.Error is { Length: > 500 } e ? e[..500] : h.Error;
+                // Latest probe wins; an older delayed message cannot overwrite a newer result.
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO runtime_server_health (server_id, tenant_id, config_version, status, error, tool_count, latency_ms, checked_at, received_at)
+                    VALUES ({h.ServerId}, {h.TenantId}, {h.ConfigVersion}, {status}, {err}, {h.ToolCount}, {h.LatencyMs}, {h.CheckedAt}, now())
+                    ON CONFLICT (server_id) DO UPDATE SET config_version = EXCLUDED.config_version, status = EXCLUDED.status, error = EXCLUDED.error,
+                        tool_count = EXCLUDED.tool_count, latency_ms = EXCLUDED.latency_ms, checked_at = EXCLUDED.checked_at, received_at = now()
+                    WHERE runtime_server_health.checked_at <= EXCLUDED.checked_at
                     """, token);
             }
             else

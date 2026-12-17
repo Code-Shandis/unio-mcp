@@ -13,6 +13,7 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
     public DbSet<McpServer> McpServers => Set<McpServer>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<RuntimeServerState> RuntimeServerStates => Set<RuntimeServerState>();
+    public DbSet<RuntimeServerHealth> RuntimeServerHealths => Set<RuntimeServerHealth>();
     public DbSet<RuntimeWorker> RuntimeWorkers => Set<RuntimeWorker>();
     public DbSet<ControlInboxMessage> ControlInbox => Set<ControlInboxMessage>();
 
@@ -45,6 +46,14 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
             e.HasKey(x => x.ServerId);
             e.Property(x => x.Outcome).HasMaxLength(20).IsRequired();
             e.HasQueryFilter(x => x.TenantId == CurrentTenant);   // application-level filter; RLS enforces the same in the database
+        });
+        b.Entity<RuntimeServerHealth>(e =>
+        {
+            e.ToTable("runtime_server_health");
+            e.HasKey(x => x.ServerId);
+            e.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenant);
         });
         b.Entity<RuntimeWorker>(e =>
         {

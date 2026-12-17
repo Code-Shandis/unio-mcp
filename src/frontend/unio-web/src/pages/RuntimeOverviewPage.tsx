@@ -1,4 +1,5 @@
 import { Chip, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { HealthChip } from '../components/HealthChip'
 import { PageHeader } from '../components/common'
 import { runtimeHealthUrl, usePlaneHealth } from '../api/mcpServers'
 import { useRuntimeServers, useRuntimeStatus } from '../api/runtime'
@@ -45,7 +46,7 @@ export function RuntimeOverviewPage() {
           <Typography variant="body2" color="text.secondary">No servers registered yet.</Typography>
         ) : (
           <Table size="small">
-            <TableHead><TableRow><TableCell>Server</TableCell><TableCell>Environment</TableCell><TableCell align="right">Desired</TableCell><TableCell align="right">Runtime has</TableCell><TableCell>State</TableCell></TableRow></TableHead>
+            <TableHead><TableRow><TableCell>Server</TableCell><TableCell>Environment</TableCell><TableCell align="right">Desired</TableCell><TableCell align="right">Runtime has</TableCell><TableCell>State</TableCell><TableCell>Health</TableCell></TableRow></TableHead>
             <TableBody>
               {servers.data.map((s) => (
                 <TableRow key={s.serverId}>
@@ -54,6 +55,7 @@ export function RuntimeOverviewPage() {
                   <TableCell align="right">v{s.desiredConfigVersion}</TableCell>
                   <TableCell align="right">{s.ackedConfigVersion == null ? '—' : `v${s.ackedConfigVersion}`}</TableCell>
                   <TableCell><Chip size="small" variant="outlined" color={s.syncState === 'InSync' ? 'success' : 'warning'} label={s.syncState === 'InSync' ? 'In sync' : 'Pending'} /></TableCell>
+                  <TableCell><HealthChip server={s} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>

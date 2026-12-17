@@ -3,6 +3,14 @@ using UNIO.Shared;
 
 namespace UNIO.Application.Runtime;
 
+public static class HealthStates
+{
+    /// <summary>No probe result has been reported (never probed, disabled, or a transport the runtime does not probe yet).</summary>
+    public const string Unknown = "unknown";
+    /// <summary>The last report is older than the runtime heartbeat allows: the runtime stopped reporting.</summary>
+    public const string Stale = "stale";
+}
+
 public static class SyncStates
 {
     public const string InSync = "InSync";
@@ -13,7 +21,8 @@ public static class SyncStates
 /// <summary>Platform-level worker figures are aggregates only: instance ids are infrastructure detail and are not exposed to tenants.</summary>
 public sealed record RuntimeStatusDto(int WorkersOnline, int WorkersTotal, DateTimeOffset? LastWorkerSeenAt, int ServersTotal, int ServersInSync, int ServersPending);
 
-public sealed record RuntimeServerSyncDto(Guid ServerId, string Name, string Environment, long DesiredConfigVersion, long? AckedConfigVersion, DateTimeOffset? AckedAt, string SyncState);
+public sealed record RuntimeServerSyncDto(Guid ServerId, string Name, string Environment, long DesiredConfigVersion, long? AckedConfigVersion, DateTimeOffset? AckedAt, string SyncState,
+    string Health, string? HealthError, int? ToolCount, long? LatencyMs, DateTimeOffset? HealthCheckedAt);
 
 public sealed record GetRuntimeStatusQuery : IQuery<RuntimeStatusDto>;
 public sealed record ListRuntimeServerSyncQuery(int Limit = 100) : IQuery<IReadOnlyList<RuntimeServerSyncDto>>;

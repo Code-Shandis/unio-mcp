@@ -38,6 +38,7 @@ public static class MessageTypes
     public const string McpServerConfig = "mcp-server.config";
     public const string McpServerConfigAck = "mcp-server.config-ack";
     public const string WorkerStatus = "runtime.worker-status";
+    public const string McpServerHealth = "mcp-server.health";
     public static string RoutingKey(string type, int version) => $"{type}.v{version}";
 }
 
@@ -72,6 +73,12 @@ public sealed record McpServerConfigAckV1(Guid ServerId, Guid TenantId, long Con
 
 /// <summary>Runtime -> Control: periodic liveness/registration of a runtime worker. Platform-level (not tenant-scoped).</summary>
 public sealed record WorkerStatusV1(Guid InstanceId, string Role, string BuildVersion, DateTimeOffset StartedAt, DateTimeOffset ReportedAt, bool BrokerConnected, int ConfiguredServers)
+{
+    public const int Version = 1;
+}
+
+/// <summary>Runtime -> Control: result of the latest connectivity probe. Sent on change and as a periodic heartbeat; latest CheckedAt wins.</summary>
+public sealed record McpServerHealthV1(Guid ServerId, Guid TenantId, long ConfigVersion, string Status, string? Error, int ToolCount, long LatencyMs, DateTimeOffset CheckedAt)
 {
     public const int Version = 1;
 }

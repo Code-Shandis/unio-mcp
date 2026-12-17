@@ -43,7 +43,7 @@ public sealed class PlanesFixture : IAsyncLifetime
         ["Auth:Jwt:SigningKey"] = JwtKey, ["Auth:Jwt:Issuer"] = "unio", ["Auth:Jwt:Audience"] = "unio-api",
         ["Messaging:Host"] = Rabbit.Hostname, ["Messaging:Port"] = Rabbit.GetMappedPublicPort(5672).ToString(),
         ["Messaging:User"] = "unio", ["Messaging:Password"] = "unio_mq_pw", ["Messaging:SigningKey"] = MsgKey,
-        ["Egress:AllowPrivateNetworks"] = "false",
+        ["Egress:AllowPrivateNetworks"] = "false", ["Gateway:ProbeIntervalSeconds"] = "5",
     };
 
     public async Task InitializeAsync()
