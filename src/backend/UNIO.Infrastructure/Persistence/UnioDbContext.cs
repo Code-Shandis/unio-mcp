@@ -98,12 +98,14 @@ public sealed class UnioDbContext(DbContextOptions<UnioDbContext> options, ITena
             e.Property(x => x.Environment).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.Endpoint).HasConversion(u => u == null ? null : u.ToString(), s => s == null ? null : new Uri(s)).HasMaxLength(2048);
-            e.Property(x => x.Arguments).HasColumnType("jsonb").Metadata.SetValueComparer(listComparer);
+            e.Property(x => x.Arguments).HasColumnType("jsonb");
             e.Property(x => x.Arguments).HasConversion(
                 v => JsonSerializer.Serialize(v, json), v => (IReadOnlyList<string>)(JsonSerializer.Deserialize<string[]>(v, json) ?? Array.Empty<string>()));
-            e.Property(x => x.Tags).HasColumnType("jsonb").Metadata.SetValueComparer(listComparer);
+            e.Property(x => x.Arguments).Metadata.SetValueComparer(listComparer);   // after HasConversion, which would otherwise reset it
+            e.Property(x => x.Tags).HasColumnType("jsonb");
             e.Property(x => x.Tags).HasConversion(
                 v => JsonSerializer.Serialize(v, json), v => (IReadOnlyList<string>)(JsonSerializer.Deserialize<string[]>(v, json) ?? Array.Empty<string>()));
+            e.Property(x => x.Tags).Metadata.SetValueComparer(listComparer);   // after HasConversion, which would otherwise reset it
 
             // Optimistic concurrency via PostgreSQL's xmin system column (shadow property keeps the domain clean).
             e.Property<uint>("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
