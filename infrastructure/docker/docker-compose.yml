@@ -42,14 +42,13 @@ services:
       retries: 20
 
   migrate:
-    image: unio/api:dev   # same image as api: migrations can never be older than the code that needs them
-    build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
-    command: ["--migrate"]
+    image: unio/control:dev
+    build: { context: ../.., dockerfile: infrastructure/docker/control.Dockerfile }
+    command: ["bundle", "exec", "ruby", "bin/migrate"]
     environment:
-      ConnectionStrings__Migrations: Host=postgres;Database=unio;Username=unio_admin;Password=${POSTGRES_ADMIN_PASSWORD}
-      ConnectionStrings__Postgres: Host=postgres;Database=unio;Username=unio_app;Password=${UNIO_APP_PASSWORD}
-      ConnectionStrings__Redis: redis:6379
-      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      DB_HOST: postgres
+      DB_USER: unio_admin
+      DB_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -57,29 +56,33 @@ services:
   migrate-runtime:
     image: unio/runtime:dev
     build: { context: ../.., dockerfile: infrastructure/docker/runtime.Dockerfile }
-    command: ["--migrate"]
+    command: ["bundle", "exec", "ruby", "bin/migrate"]
     environment:
-      ConnectionStrings__RuntimeMigrations: Host=postgres;Database=unio;Username=unio_admin;Password=${POSTGRES_ADMIN_PASSWORD}
+      DB_HOST: postgres
+      DB_USER: unio_admin
+      DB_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
     depends_on:
       migrate: { condition: service_completed_successfully }   # control schema first, then runtime schema
     restart: "no"
 
   api:
-    image: unio/api:dev
-    build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
+    image: unio/control:dev
+    build: { context: ../.., dockerfile: infrastructure/docker/control.Dockerfile }
     environment:
-      ASPNETCORE_ENVIRONMENT: Development   # LOCAL DEV STACK ONLY: enables /dev/token. Kubernetes/prod use Production.
-      ConnectionStrings__Postgres: Host=postgres;Database=unio;Username=unio_app;Password=${UNIO_APP_PASSWORD}
-      ConnectionStrings__Redis: redis:6379
-      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY}
-      Egress__AllowPrivateNetworks: "false"   # keep SSRF protection on even in the dev stack
-      Otel__Endpoint: http://otel-collector:4317
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      UNIO_ENVIRONMENT: Development   # LOCAL DEV STACK ONLY: enables /dev/token. Kubernetes/prod use Production.
+      DB_HOST: postgres
+      DB_USER: unio_app
+      DB_PASSWORD: ${UNIO_APP_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      EGRESS_ALLOW_PRIVATE_NETWORKS: "false"   # keep SSRF protection on even in the dev stack
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports: ["8080:8080"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     read_only: true
+    tmpfs: ["/tmp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
@@ -92,20 +95,25 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # ---- CONTROL PLANE: control workers (outbox relay) ----
+  # ---- CONTROL PLANE: control workers (outbox relay, runtime-events consumer, retention) ----
   control-workers:
-    build: { context: ../.., dockerfile: infrastructure/docker/workers.Dockerfile }
+    image: unio/control:dev
+    build: { context: ../.., dockerfile: infrastructure/docker/control.Dockerfile }
+    command: ["bundle", "exec", "ruby", "bin/workers"]
     environment:
-      ConnectionStrings__Postgres: Host=postgres;Database=unio;Username=unio_app;Password=${UNIO_APP_PASSWORD}
-      ConnectionStrings__Redis: redis:6379
-      Messaging__Host: rabbitmq
-      Messaging__User: ${RABBITMQ_USER}
-      Messaging__Password: ${RABBITMQ_PASSWORD}
-      Messaging__SigningKey: ${MESSAGE_SIGNING_KEY:?set in .env}
+      PORT: "8082"
+      DB_HOST: postgres
+      DB_USER: unio_app
+      DB_PASSWORD: ${UNIO_APP_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MESSAGE_SIGNING_KEY: ${MESSAGE_SIGNING_KEY:?set in .env}
     depends_on:
       migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
     read_only: true
+    tmpfs: ["/tmp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
@@ -114,20 +122,21 @@ services:
     image: unio/runtime:dev
     build: { context: ../.., dockerfile: infrastructure/docker/runtime.Dockerfile }
     environment:
-      ConnectionStrings__Runtime: Host=postgres;Database=unio;Username=unio_runtime;Password=${UNIO_RUNTIME_PASSWORD}
-      Messaging__Host: rabbitmq
-      Messaging__User: ${RABBITMQ_USER}
-      Messaging__Password: ${RABBITMQ_PASSWORD}
-      Messaging__SigningKey: ${MESSAGE_SIGNING_KEY}
-      Gateway__StdioEnabled: ${UNIO_STDIO_ENABLED:-false}   # also needs Gateway__StdioAllowedCommands__0=<command> and an image that contains it
-      Gateway__AllowPrivateNetworks: ${UNIO_GATEWAY_ALLOW_PRIVATE:-false}   # SSRF guard for outbound MCP connections; true only to probe servers on your own network
-      Otel__Endpoint: http://otel-collector:4317
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      DB_HOST: postgres
+      DB_USER: unio_runtime
+      DB_PASSWORD: ${UNIO_RUNTIME_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MESSAGE_SIGNING_KEY: ${MESSAGE_SIGNING_KEY}
+      GATEWAY_STDIO_ENABLED: ${UNIO_STDIO_ENABLED:-false}   # also needs GATEWAY_STDIO_ALLOWED_COMMANDS=<command,...> and an image that contains them
+      GATEWAY_ALLOW_PRIVATE_NETWORKS: ${UNIO_GATEWAY_ALLOW_PRIVATE:-false}   # SSRF guard for outbound MCP connections; true only to probe servers on your own network
     ports: ["127.0.0.1:8081:8081"]
     depends_on:
       migrate-runtime: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
     read_only: true
+    tmpfs: ["/tmp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 

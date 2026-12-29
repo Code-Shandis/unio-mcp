@@ -14,9 +14,9 @@ flowchart LR
   subgraph Edge
     NGINX[NGINX Ingress<br/>TLS, WAF rules, rate limit]
   end
-  subgraph UNIO["UNIO modular monolith (.NET 10)"]
-    API[UNIO.Api<br/>REST + SignalR]
-    WRK[UNIO.Workers<br/>health probes, orchestration,<br/>retention, outbox]
+  subgraph UNIO["UNIO (Ruby on Rails 8.1)"]
+    API[unio-api<br/>REST]
+    WRK[unio-control-workers + unio-runtime<br/>outbox, retention,<br/>health probes]
   end
   subgraph Data
     PG[(PostgreSQL 17<br/>RLS, JSONB, partitions)]
@@ -46,20 +46,19 @@ flowchart LR
   WRK --> OTEL
 ```
 
-## 2. Clean Architecture (dependency rule: arrows point inward)
+## 2. Layers inside each Rails application (dependency rule: arrows point inward)
 
 ```mermaid
 flowchart TB
-  API[UNIO.Api / UNIO.Workers<br/>Presentation + composition roots] --> APP
-  INF[UNIO.Infrastructure<br/>EF Core, Redis, MCP client, vault] --> APP
-  API --> INF
-  APP[UNIO.Application<br/>CQRS handlers, validators, ports] --> DOM
-  APP --> SH[UNIO.Shared<br/>Result, Clock, primitives]
-  DOM[UNIO.Domain<br/>Aggregates, VOs, events, rules]
-  DOM --> SH
+  WEB[app/controllers · bin/*<br/>delivery] --> UC
+  AD[app/adapters<br/>ActiveRecord, Redis, RabbitMQ, MCP, JWT<br/>Container = composition root] --> UC
+  WEB --> AD
+  UC[app/use_cases<br/>one class per use case, input validation] --> DOM
+  DOM[app/domain<br/>aggregates, value objects, rules · plain Ruby]
+  AD --> MODELS[app/models<br/>ActiveRecord mappings only]
 ```
 
-Rules (enforced by `UNIO.Architecture.Tests`): Domain references only Shared; Application references Domain/Shared; Infrastructure never referenced by Application; Api/Workers are the only composition roots.
+Each layer is its own namespace (`Domain`, `UseCases`, `Adapters`). Use cases receive their collaborators (repository, cache, egress guard, clock) as arguments and return a `Domain::Result`; only `Adapters::Container` knows the implementations. Enforced by `control/test/architecture`.
 
 ## 3. Module boundaries (modular monolith)
 
@@ -73,7 +72,7 @@ Rules (enforced by `UNIO.Architecture.Tests`): Domain references only Shared; Ap
 | Monitoring | alerts, notifications, dashboards | `AlertRaised` | No |
 | Integrations | webhooks, external connectors | — | No |
 
-Modules communicate through application-layer interfaces and domain/integration events (transactional outbox) — never through each other's tables.
+Modules communicate through use-case interfaces and domain/integration events (transactional outbox) — never through each other's tables.
 
 ## 4. Component interaction — tool invocation (the "authorised execution gateway")
 
@@ -176,8 +175,8 @@ Agents never talk to MCP servers directly. A run asks the **ToolExecutionGateway
 ## 9. Security architecture
 
 - **AuthN**: OIDC/OAuth 2.1 (authorization code + PKCE) for humans; JWT bearer validation; hashed, prefix-identified API keys and client-credentials for services.
-- **AuthZ**: RBAC permissions (`mcp.servers.read`, …) as ASP.NET policies + ABAC conditions (environment, tags, IP) in the policy engine.
-- **Tenancy**: tenant resolved from token claim only (never from request body); EF global query filters **and** PostgreSQL RLS (defence in depth).
+- **AuthZ** (planned): RBAC permissions (`mcp.servers.read`, …) checked in use cases + ABAC conditions (environment, tags, IP) in the policy engine.
+- **Tenancy**: tenant resolved from token claim only (never from request body); an explicit tenant filter in every repository **and** PostgreSQL RLS (defence in depth).
 - **Secrets**: only `SecretReference` rows (vault path + version) are stored; values live in the vault. Credentials hashed (API keys: SHA-256 of high-entropy key; passwords delegated to the IdP).
 - **SSRF**: `EgressGuard` resolves DNS, blocks loopback/link-local/private/metadata ranges unless tenant allow-listed, pins the resolved IP for the connection (anti DNS-rebinding), enforces scheme/port allow-lists and redirect limits.
 - **STDIO isolation**: supervised processes run in a locked-down container/sandbox (no network by default, read-only FS, CPU/mem limits, non-root). Not implemented in-process on the API host.
@@ -185,11 +184,11 @@ Agents never talk to MCP servers directly. A run asks the **ToolExecutionGateway
 
 ## 10. Infrastructure & deployment
 
-Local: Docker Compose (api, workers, web, postgres, redis, otel-collector, prometheus, grafana, loki, tempo). Prod: Kubernetes + Helm, NGINX ingress, HPA on API, separate worker Deployment, managed PostgreSQL/Redis recommended, Vault via CSI/External Secrets, Terraform for cloud primitives, GitHub Actions for build/test/scan/deploy with rolling updates and `helm rollback`.
+Local: Docker Compose (api, control-workers, runtime, web, postgres, redis, otel-collector, prometheus, grafana, loki, tempo). Prod: Kubernetes + Helm, NGINX ingress, HPA on API, separate worker Deployment, managed PostgreSQL/Redis recommended, Vault via CSI/External Secrets, Terraform for cloud primitives, GitHub Actions for build/test/scan/deploy with rolling updates and `helm rollback`.
 
 ## 11. Repository structure
 
-See repo root; matches the layout in the master prompt (`src/backend/*`, `src/frontend/unio-web`, `tests/*`, `infrastructure/*`, `docs/*`).
+See repo root; matches the layout in the master prompt (`src/backend/{control,runtime,gems}`, `src/frontend/unio-web`, `tests/planes`, `infrastructure/*`, `docs/*`).
 
 ## 12. Implementation roadmap
 
@@ -200,10 +199,10 @@ Eight phases as defined in the master prompt; progress and acceptance criteria i
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
 | R1 | Scope: whole platform is a multi-team, multi-quarter effort | Schedule | Vertical slices per phase; every phase leaves the app runnable; explicit checklist |
-| R2 | MCP spec churn (transports/auth evolving) | Rework | Isolate behind `IMcpTransport` adapters; use the official C# SDK; protocol conformance tests; record negotiated version |
+| R2 | MCP spec churn (transports/auth evolving) | Rework | Isolate behind `IMcpTransport` adapters; a small client of our own for the probed subset (ADR-0011), tested against the official Ruby SDK; record negotiated version |
 | R3 | SSRF via user-configured endpoints | Critical | `EgressGuard`, IP pinning, allow-lists, network policies; security tests |
 | R4 | STDIO servers = arbitrary code execution | Critical | Supervised mode off by default; sandboxed container runner; never in API process |
-| R5 | Cross-tenant leakage | Critical | Tenant claim only, EF filters + Postgres RLS, architecture & integration tests with two tenants |
+| R5 | Cross-tenant leakage | Critical | Tenant claim only, repository filters + Postgres RLS, architecture & integration tests with two tenants |
 | R6 | Prompt injection through tool output | High | Untrusted-data tagging, per-agent allow-lists, size/shape caps, approval policies for sensitive tools |
 | R7 | Telemetry volume overwhelms Postgres | Medium | Monthly partitions, retention jobs, aggregate rollups; ship raw logs/traces to Loki/Tempo |
 | R8 | Redis outage | Medium | Cache-aside with fail-open reads; Redis never a source of truth; locks fall back to PG advisory locks |

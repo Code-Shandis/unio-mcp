@@ -10,7 +10,7 @@ The spec is `docs/fundamentals/layers.md`.
 
 ## Decision
 Three planes with enforced boundaries, not three folders:
-1. **Code boundary** — `UNIO.Runtime*` may reference only `UNIO.Contracts`, `UNIO.Messaging` and `UNIO.Shared`; the Control assemblies may not reference Runtime. Enforced by `PlaneBoundaryTests`.
+1. **Code boundary** — Control and Runtime are separate applications that share only the `unio_contracts` and `unio_platform` gems. Enforced by `control/test/architecture`.
 2. **Data boundary** — Runtime persists to its own PostgreSQL schema (`runtime`) under its own role (`unio_runtime`) that has no privileges on control tables (tested). Control data reaches Runtime only as published, versioned messages that Runtime stores in its own read model.
 3. **Communication boundary** — durable messaging (RabbitMQ) with outbox/inbox; Redis is never the transport for critical events.
 4. **Deployment boundary** — separate images and processes (`unio-api`, `unio-control-workers`, `unio-runtime`), separate migration jobs.

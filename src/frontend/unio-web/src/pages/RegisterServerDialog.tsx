@@ -19,7 +19,7 @@ export function RegisterServerDialog({ open, onClose }: { open: boolean; onClose
       onSuccess: close,
       onError: (e) => {
         if (e instanceof ApiError) {
-          // Map server-side field errors (property names are PascalCase from FluentValidation) back onto the form.
+          // Map server-side field errors (the API reports property names in PascalCase) back onto the form.
           for (const [k, msgs] of Object.entries(e.fieldErrors)) {
             const name = (k.charAt(0).toLowerCase() + k.slice(1)) as keyof RegisterForm
             if (name in values) setError(name, { message: msgs[0] })

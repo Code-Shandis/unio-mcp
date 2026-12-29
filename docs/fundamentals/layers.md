@@ -1,8 +1,11 @@
 # ENGINEERING COMMAND: UNIO MCP — THREE-PLANE ARCHITECTURE IMPLEMENTATION
 
+> **Stack update (2026-12-29):** the backend technology changed from .NET to Ruby on Rails. The product requirements are unchanged; see [ADR-0011](../architecture/adr/0011-ruby-on-rails-backend.md).
+
+
 ## ROLE
 
-Act as a Principal Enterprise Architect, Distributed Systems Architect, Senior .NET Engineer, Cloud Infrastructure Architect and DevSecOps Specialist.
+Act as a Principal Enterprise Architect, Distributed Systems Architect, Senior Ruby on Rails Engineer, Cloud Infrastructure Architect and DevSecOps Specialist.
 
 You are working on an existing enterprise solution called **UNIO MCP**.
 
@@ -131,13 +134,13 @@ It must manage and govern the entire AI infrastructure ecosystem without directl
 
 Use:
 
-- ASP.NET Core Web API with .NET 10.
+- Rails 8.1 in API mode.
 - Clean Architecture.
 - PostgreSQL.
-- Entity Framework Core.
+- Active Record (persistence mappings only; business rules live in the domain layer).
 - Redis.
-- SignalR.
-- MediatR or equivalent application messaging abstractions.
+- Action Cable.
+- Use-case objects with injected collaborators.
 - OpenAPI.
 - OAuth 2.1 / OpenID Connect.
 - Background processing where appropriate.
@@ -263,7 +266,7 @@ Use a durable workflow engine or persistent state machine approach.
 
 Evaluate Temporal or an equivalent workflow orchestration technology where its operational complexity is justified.
 
-Do not depend exclusively on in-memory BackgroundService execution for long-running workflows.
+Do not depend exclusively on in-memory background execution for long-running workflows.
 
 ### 3.6 Runtime Isolation
 
@@ -285,8 +288,8 @@ Untrusted MCP servers and tools must not execute with unrestricted access to the
 
 Use:
 
-- .NET Worker Services.
-- ASP.NET Core where APIs are required.
+- Long-running Ruby worker processes.
+- Rails where APIs are required.
 - Official MCP SDKs.
 - PostgreSQL for durable execution records.
 - Redis for ephemeral coordination and caching.
@@ -365,7 +368,7 @@ Do not record sensitive prompt contents, credentials or confidential tool output
 
 Use:
 
-- Serilog.
+- The Rails logger.
 - OpenTelemetry Logs.
 - Grafana Loki.
 
@@ -507,7 +510,7 @@ Use the most appropriate mechanism for each communication type:
 - REST APIs for synchronous management operations.
 - gRPC for high-performance internal service communication where justified.
 - RabbitMQ for reliable asynchronous messaging.
-- SignalR for frontend real-time updates.
+- Action Cable for frontend real-time updates.
 - OpenTelemetry for telemetry transmission.
 
 Implement:

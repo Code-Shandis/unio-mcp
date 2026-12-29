@@ -1,32 +1,16 @@
-# React + TypeScript + Vite
+# unio-web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The UNIO MCP admin UI: React, TypeScript, Vite, MUI, TanStack Query, Zustand, React Router, React Hook Form and Zod.
 
-Currently, two official plugins are available:
+It talks to the Control plane API only (`/api/v1`, `/dev/token`, `/health`), plus the runtime readiness probe through
+`/plane/runtime/health/ready`. In containers `nginx.conf` does the proxying.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev         # http://localhost:5173, needs the API on :8080 (see the root README)
+npm run lint && npm run typecheck && npm test && npm run build
+node scripts/screenshots.mjs   # regenerate docs/images from a running stack
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Error handling relies on the API's problem details: `code`, `title`, `correlationId` and, for validation failures,
+`errors` keyed by PascalCase property name.

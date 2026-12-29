@@ -1,0 +1,64 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "UNIO Control API", "version": "v1" },
+  "components": {
+    "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
+    "parameters": { "id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } },
+    "schemas": {
+      "Transport": { "type": "string", "enum": ["StreamableHttp", "Stdio"] },
+      "Environment": { "type": "string", "enum": ["Development", "Staging", "Production"] },
+      "Status": { "type": "string", "enum": ["Registered", "Connecting", "Ready", "Degraded", "Unreachable", "Disabled"] },
+      "Problem": { "type": "object", "properties": {
+        "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" },
+        "code": { "type": "string" }, "correlationId": { "type": "string" },
+        "errors": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } } } },
+      "RegisterMcpServer": { "type": "object", "required": ["name", "transport", "environment"], "properties": {
+        "name": { "type": "string", "maxLength": 120 }, "description": { "type": ["string", "null"], "maxLength": 2000 },
+        "transport": { "$ref": "#/components/schemas/Transport" }, "environment": { "$ref": "#/components/schemas/Environment" },
+        "endpoint": { "type": ["string", "null"], "maxLength": 2048 }, "command": { "type": ["string", "null"], "maxLength": 500 },
+        "arguments": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 50 },
+        "group": { "type": ["string", "null"], "maxLength": 80 },
+        "tags": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20 },
+        "connectTimeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 300, "default": 15 },
+        "maxRetries": { "type": "integer", "minimum": 0, "maximum": 10, "default": 3 },
+        "credentialSecretRef": { "type": ["string", "null"], "pattern": "^(env|file):[A-Za-z0-9._-]{1,100}$" } } }
+    }
+  },
+  "security": [{ "bearer": [] }],
+  "paths": {
+    "/api/v1/mcp-servers": {
+      "get": { "operationId": "ListMcpServers", "tags": ["MCP Servers"], "parameters": [
+        { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 100 } },
+        { "name": "environment", "in": "query", "schema": { "$ref": "#/components/schemas/Environment" } },
+        { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/Status" } },
+        { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["name", "-name", "created", "-created", "status", "-status"] } },
+        { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+        { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 } }],
+        "responses": { "200": { "description": "A page of servers" }, "400": { "description": "Invalid query" } } },
+      "post": { "operationId": "RegisterMcpServer", "tags": ["MCP Servers"],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterMcpServer" } } } },
+        "responses": { "201": { "description": "Registered" }, "400": { "description": "Validation or egress policy failure" }, "409": { "description": "Name already in use" } } }
+    },
+    "/api/v1/mcp-servers/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": { "operationId": "GetMcpServer", "tags": ["MCP Servers"], "responses": { "200": { "description": "The server" }, "404": { "description": "Not found" } } },
+      "delete": { "operationId": "DeleteMcpServer", "tags": ["MCP Servers"], "responses": { "204": { "description": "Deleted" }, "404": { "description": "Not found" } } }
+    },
+    "/api/v1/mcp-servers/{id}/enable": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": { "operationId": "EnableMcpServer", "tags": ["MCP Servers"], "responses": { "200": { "description": "Enabled" }, "409": { "description": "Not disabled" } } }
+    },
+    "/api/v1/mcp-servers/{id}/disable": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": { "operationId": "DisableMcpServer", "tags": ["MCP Servers"], "responses": { "200": { "description": "Disabled" }, "409": { "description": "Already disabled" } } }
+    },
+    "/api/v1/runtime/status": { "get": { "operationId": "GetRuntimeStatus", "tags": ["Runtime state"], "responses": { "200": { "description": "Worker and synchronisation summary" } } } },
+    "/api/v1/runtime/servers": { "get": { "operationId": "ListRuntimeServerSync", "tags": ["Runtime state"],
+      "parameters": [{ "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 } }],
+      "responses": { "200": { "description": "Synchronisation and health per server" } } } },
+    "/api/v1/runtime/servers/{id}/catalog": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": { "operationId": "GetServerCatalog", "tags": ["Runtime state"], "responses": { "200": { "description": "Discovered tools, resources and prompts" }, "404": { "description": "Not found" } } }
+    }
+  }
+}

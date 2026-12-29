@@ -7,20 +7,11 @@ concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 
 jobs:
   backend:
-    runs-on: ubuntu-latest   # Docker is available for Testcontainers (PostgreSQL + Redis)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
-      - run: dotnet restore src/backend/UNIO.slnx
-      - run: dotnet build src/backend/UNIO.slnx -c Release --no-restore   # warnings are errors (Directory.Build.props)
-      - run: dotnet test src/backend/UNIO.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory ./coverage
-      - name: Vulnerable packages gate
-        run: |
-          dotnet list src/backend/UNIO.slnx package --vulnerable --include-transitive | tee vuln.txt
-          ! grep -q "has the following vulnerable packages" vuln.txt
-      - uses: actions/upload-artifact@v4
-        with: { name: coverage, path: coverage }
+      # Disposable PostgreSQL, Redis and RabbitMQ: gem, plane and cross-plane tests, then RuboCop, Brakeman and bundler-audit.
+      - run: sh scripts/test.sh all
 
   frontend:
     runs-on: ubuntu-latest
@@ -41,12 +32,11 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f infrastructure/docker/api.Dockerfile -t unio-api:${{ github.sha }} .
-      - run: docker build -f infrastructure/docker/workers.Dockerfile -t unio-control-workers:${{ github.sha }} .
+      - run: docker build -f infrastructure/docker/control.Dockerfile -t unio-control:${{ github.sha }} .
       - run: docker build -f infrastructure/docker/runtime.Dockerfile -t unio-runtime:${{ github.sha }} .
       - run: docker build -f infrastructure/docker/web.Dockerfile -t unio-web:${{ github.sha }} src/frontend/unio-web
       - uses: aquasecurity/trivy-action@0.28.0
-        with: { image-ref: "unio-api:${{ github.sha }}", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
+        with: { image-ref: "unio-control:${{ github.sha }}", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
       - uses: aquasecurity/trivy-action@0.28.0
         with: { image-ref: "unio-runtime:${{ github.sha }}", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
       - uses: aquasecurity/trivy-action@0.28.0

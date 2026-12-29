@@ -1,0 +1,9 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Applies Runtime-plane migrations and exits. Run with an admin role, never with unio_runtime.
+require_relative "../config/environment"
+
+ActiveRecord::Base.connection.execute("CREATE SCHEMA IF NOT EXISTS runtime")
+ActiveRecord::Base.connection_pool.migration_context.migrate
+puts "Runtime migrations applied"

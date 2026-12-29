@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Applies Control-plane migrations and exits. Run with an admin role (DB_USER/DB_PASSWORD), never with unio_app.
+require_relative "../config/environment"
+
+ActiveRecord::Base.connection_pool.migration_context.migrate
+puts "Control migrations applied"

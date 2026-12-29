@@ -1,0 +1,29 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+# UNIO Control plane: unio-api and unio-control-workers. Only the parts of Rails that are used.
+gem "railties", "~> 8.1"
+gem "activemodel", "~> 8.1"
+gem "activerecord", "~> 8.1"
+gem "actionpack", "~> 8.1"
+
+gem "pg", "~> 1.5"
+gem "puma", ">= 7"
+gem "redis", ">= 5"
+gem "jwt", "~> 3.0"
+
+gem "unio_contracts", path: "../gems/unio_contracts"
+gem "unio_platform", path: "../gems/unio_platform"
+
+gem "opentelemetry-sdk", require: false
+gem "opentelemetry-exporter-otlp", require: false
+gem "opentelemetry-instrumentation-rails", require: false
+
+group :development, :test do
+  gem "minitest", "~> 5.25"
+  gem "rake"
+  gem "brakeman", require: false
+  gem "bundler-audit", require: false
+  gem "rubocop-rails-omakase", require: false
+end

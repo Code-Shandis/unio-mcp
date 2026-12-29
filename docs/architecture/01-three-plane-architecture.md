@@ -3,29 +3,19 @@
 Source requirement: [`docs/fundamentals/layers.md`](../fundamentals/layers.md). Decisions: ADR-0008 (planes), ADR-0009 (messaging).
 Status of every item is tracked in [`../CHECKLIST.md`](../CHECKLIST.md) — this document describes the *target* and marks what exists.
 
-## 1. Inspection of the existing repository
+## 1. Where each plane lives
 
-| Existing component | Plane | Notes |
+| Component | Plane | Notes |
 |---|---|---|
-| `UNIO.Domain` (McpServer aggregate) | Control | Authoritative registration/governance model |
-| `UNIO.Application` (CQRS, validators, ports) | Control | Management use cases only |
-| `UNIO.Infrastructure` (EF, RLS, Redis cache, EgressGuard) | Control | Owns the control PostgreSQL schema |
-| `UNIO.Api` (REST, JWT, Problem Details) | Control | `unio-api` |
-| `UNIO.Workers` | Control | Becomes `unio-control-workers` (outbox relay lives here) |
-| `UNIO.Shared` | Shared kernel | `Result`, `Error`, `IClock` only |
-| `infrastructure/monitoring/*`, OTel wiring in Api, `/metrics`, health checks | Observability | Collector → Tempo/Loki, Prometheus, Grafana (configs present, **not yet verified running**) |
-| React `unio-web` | Control (UI for all planes) | Flat 15-item navigation, not yet grouped by plane |
-| *(none)* | Runtime | **Did not exist** |
+| `src/backend/control` (`unio-api`) | Control | REST, JWT, Problem Details; domain and use cases for registration and governance |
+| `src/backend/control` (`unio-control-workers`, `bin/workers`) | Control | Outbox relay, runtime-events consumer, retention |
+| `src/backend/runtime` (`unio-runtime`, `bin/runtime`) | Runtime | Config consumer, ack relay, MCP gateway and health probes |
+| `src/backend/gems/unio_contracts` | Boundary | Versioned message contracts, no dependencies |
+| `src/backend/gems/unio_platform` | Shared plumbing | Broker topology, signing, outbox/consumer loops, health, metrics, network policy; no business rules |
+| `infrastructure/monitoring/*`, `/metrics`, health checks | Observability | Collector → Tempo/Loki, Prometheus, Alertmanager, Grafana |
+| `src/frontend/unio-web` | Control (UI for all planes) | Navigation grouped by plane |
 
-### Overlaps
-- The old design put "execution" inside the same Workers host and database as administration; runtime state would have shared the control schema.
-- `Workers` was ambiguous (control jobs vs. execution) → now control-only; execution goes to the Runtime plane.
-
-### Dependency violations found
-- None in code today (architecture tests pass), but there was **no mechanism preventing** future runtime code from referencing Domain/Infrastructure or writing control tables. Fixed by the contracts boundary, a separate DB role/schema and new architecture tests (below).
-
-### Missing components (gap list)
-Runtime: MCP gateway, execution workers, agent/tool/workflow engines, isolation. Messaging: RabbitMQ, outbox/inbox, DLQ. Observability: alert manager, analytics, audit reporting. Security: service-to-service auth, mTLS, vault. Frontend: plane navigation, unified overview. Deployment: Helm/K8s, separate pipelines.
+Still missing: execution workers, agent/tool/workflow engines and process isolation (Runtime); analytics and audit reporting (Observability); service-to-service auth, mTLS and vault (security); Helm/Kubernetes and per-plane pipelines (deployment).
 
 ## 2. Target architecture
 
@@ -54,7 +44,7 @@ flowchart TB
   CW -- "config, policy, commands (signed, versioned)" --> MQ -- "consume (idempotent inbox)" --> RP
   RP -- "status, acks, capacity" --> MQ -- "consume" --> CP
   CP -. "OTLP: admin & audit events" .-> OTEL
-  RP -. "OTLP: metrics/logs/traces" .-> OTEL
+  RP -. "metrics (scraped)" .-> OTEL
 ```
 
 Rules: Control never executes long-running work. Runtime never writes control tables and keeps executing when Control is down (it works from its own persisted configuration). Observability is write-only from the others' perspective: its outage never fails execution, and it cannot change configuration or run tools.
@@ -101,9 +91,9 @@ sequenceDiagram
 |---|---|---|
 | Control → Runtime | RabbitMQ topic exchange `unio.control.events` | `mcp-server.config` v1 (**implemented**); agent config, tool assignment, policy, worker commands (planned) |
 | Runtime → Control | RabbitMQ `unio.runtime.events` | worker registration, config acks, execution status (planned) |
-| Any → Observability | OpenTelemetry (OTLP) | metrics/logs/traces (Control wired; Runtime host wired in this increment) |
+| Any → Observability | Prometheus scrape; OTLP/HTTP | metrics from all three processes; request traces from unio-api |
 | Synchronous management | REST (versioned `/api/v1`) | OpenAPI |
-| UI real-time | SignalR | planned |
+| UI real-time | polling today; Action Cable when needed | planned |
 | Redis | cache + ephemeral coordination only, **never** the transport for critical events | — |
 
 Reliability: outbox (producer), inbox/deduplication (consumer), idempotent version-guarded upserts, publisher confirms, DLQ with delivery limit, correlation ids + W3C trace context in every envelope, HMAC-signed bodies, message versioning in type + routing key.
@@ -140,7 +130,7 @@ flowchart LR
 | 3 | RabbitMQ down | Outbox accumulates; relay retries with backoff; drains on recovery | ✅ test: API returns 201 during outage, row sits in outbox, delivered after `start_app` |
 | 4 | MCP server down | Gateway breaker/retry (Phase 3/5) | ❌ not built |
 | 5 | Worker crash | Unacked messages are redelivered; inbox makes reprocessing idempotent | ◐ idempotency + retry/DLQ tested; an actual process kill mid-message is not |
-| 6 | PostgreSQL blip | EF retry-on-failure; consumer nack → redelivery → DLQ after 5 attempts | ◐ persistent DB fault tested (revoked privilege → DLQ → recovery); a short connectivity loss is not |
+| 6 | PostgreSQL blip | Consumer nack → redelivery → DLQ after 5 attempts; broker-facing services reconnect with backoff | ◐ persistent DB fault tested (revoked privilege → DLQ → recovery); a short connectivity loss is not |
 | 7 | Observability down | Telemetry export is fire-and-forget; no execution dependency | ◐ by design, untested |
 | 8 | Tenant quota exceeded | Runtime quota enforcement | ❌ not built |
 | 9 | Agent loops on failing tool | Per-tool circuit breaker | ❌ not built |
@@ -151,13 +141,13 @@ flowchart LR
 | Increment | Scope | Status |
 |---|---|---|
 | **A** | This document, ADR-0008/0009, architecture tests for plane boundaries | ✅ done |
-| **A** | `UNIO.Contracts` (envelope + `mcp-server.config` v1), `UNIO.Messaging` (RabbitMQ topology/signing), Control outbox + relay, `UNIO.Runtime` (own schema/role, inbox, idempotent consumer, DLQ), `UNIO.Runtime.Host`, compose service, container-backed tests | ✅ done (7 container-backed tests) |
+| **A** | `unio_contracts` (envelope + `mcp-server.config` v1), `unio_platform` (RabbitMQ topology/signing), Control outbox + relay, Runtime app (own schema/role, inbox, idempotent consumer, DLQ), compose service, container-backed tests | ✅ done |
 | B | Runtime→Control acks (config version acknowledgement, worker registration), Control read-model of runtime state | ✅ done (6 container-backed tests). Execution status is not part of it: nothing executes yet |
-| C | MCP Connection Gateway (official C# MCP SDK, STDIO + Streamable HTTP, IP pinning) + health probes | next |
+| C | MCP Connection Gateway (STDIO + Streamable HTTP, IP pinning) + health probes and capability discovery | ✅ done |
 | D | Tool Execution Engine with central policy enforcement; execution records + checkpoints in runtime schema | |
 | E | Agent execution engine + provider abstraction; workflow engine (ADR-0006 spike) | |
 | F | Observability plane completion: Alertmanager, dashboards, analytics, audit reporting; runtime metrics | |
-| G | Frontend plane navigation + unified overview on real data; SignalR | ◐ navigation + unified overview done (control/runtime health real; observability has no data source yet); SignalR not done |
+| G | Frontend plane navigation + unified overview on real data; live updates | ◐ navigation + unified overview done (control/runtime health real; observability has no data source yet); live updates not done |
 | H | Service-to-service auth, mTLS, Vault, K8s namespaces/quotas/NetworkPolicies, Helm, independent CI/CD pipelines | |
 
 Backward compatibility: no existing API or table changed incompatibly. New: `mcp_server.config_version` (default 1, additive), `outbox_message` table, and the separate `runtime` schema.

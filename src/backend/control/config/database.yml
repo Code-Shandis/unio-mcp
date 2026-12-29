@@ -1,0 +1,16 @@
+# The API and workers connect as the least-privilege role unio_app; migrations run with an admin role (see bin/migrate).
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  port: <%= ENV.fetch("DB_PORT", "5432") %>
+  database: <%= ENV.fetch("DB_NAME", "unio") %>
+  username: <%= ENV.fetch("DB_USER", "unio_app") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "").to_json %>
+  max_connections: <%= ENV.fetch("DB_POOL", "20") %>
+  connect_timeout: 5
+  checkout_timeout: 5
+
+development: *default
+test: *default
+production: *default

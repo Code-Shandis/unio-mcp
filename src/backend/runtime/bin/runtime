@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# unio-runtime: config consumer, ack/health/catalog relay, MCP health probes, worker registration, retention.
+require_relative "../config/environment"
+
+$stdout.sync = true
+container = Adapters::Container.new
+
+UnioPlatform::Supervisor.new(
+  services: container.services,
+  health: container.health,
+  port: Integer(ENV.fetch("PORT", "8081"))
+).run

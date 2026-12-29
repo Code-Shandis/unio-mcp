@@ -119,7 +119,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "dotnet_process_memory_working_set_bytes",
+     "expr": "ruby_process_memory_working_set_bytes",
      "legendFormat": "{{job}}"
     }
    ]
@@ -147,14 +147,14 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "rate(dotnet_process_cpu_time_seconds_total[1m])",
-     "legendFormat": "{{job}} {{cpu_mode}}"
+     "expr": "rate(ruby_process_cpu_time_seconds_total[1m])",
+     "legendFormat": "{{job}}"
     }
    ]
   },
   {
    "id": 6,
-   "title": "Active Kestrel connections",
+   "title": "Request errors (4xx) by plane",
    "type": "timeseries",
    "datasource": {
     "type": "prometheus",
@@ -168,14 +168,14 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "reqps"
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "kestrel_active_connections",
+     "expr": "sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~\"4..\"}[5m]))",
      "legendFormat": "{{job}}"
     }
    ]

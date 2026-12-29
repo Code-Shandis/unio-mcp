@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# unio-control-workers: outbox relay (Control -> Runtime), runtime-events consumer (Runtime -> Control), retention
+# and metrics. Serves only /health and /metrics. It works across tenants and never sets one for relay/retention.
+require_relative "../config/environment"
+
+$stdout.sync = true
+container = Rails.configuration.x.container
+
+UnioPlatform::Supervisor.new(
+  services: container.worker_services,
+  health: UnioPlatform::Health.new,
+  port: Integer(ENV.fetch("PORT", "8082"))
+).run

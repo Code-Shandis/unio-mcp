@@ -1,7 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: nuget
-    directory: /src/backend
+  - package-ecosystem: bundler
+    directories: [/src/backend/control, /src/backend/runtime, /tests/planes]
     schedule: { interval: weekly }
   - package-ecosystem: npm
     directory: /src/frontend/unio-web

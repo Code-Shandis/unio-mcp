@@ -1,0 +1,17 @@
+# The runtime connects as unio_runtime, which has privileges on schema "runtime" only.
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  port: <%= ENV.fetch("DB_PORT", "5432") %>
+  database: <%= ENV.fetch("DB_NAME", "unio") %>
+  username: <%= ENV.fetch("DB_USER", "unio_runtime") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "").to_json %>
+  schema_search_path: runtime
+  max_connections: <%= ENV.fetch("DB_POOL", "24") %>
+  connect_timeout: 5
+  checkout_timeout: 5
+
+development: *default
+test: *default
+production: *default

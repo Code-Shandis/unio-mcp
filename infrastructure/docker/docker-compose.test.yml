@@ -1,0 +1,60 @@
+# Disposable test environment: real PostgreSQL, Redis and RabbitMQ, no published ports, no persistent volumes.
+#   ./scripts/test.sh
+name: unio-test
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: unio_admin
+      POSTGRES_PASSWORD: admin-test-password
+      POSTGRES_DB: unio
+      UNIO_APP_PASSWORD: app-test-password
+      UNIO_RUNTIME_PASSWORD: runtime-test-password
+    volumes: ["./postgres-init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro"]
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U unio_admin -d unio"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4.0-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: unio
+      RABBITMQ_DEFAULT_PASS: rabbit-test-password
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    image: unio/test:dev
+    build: { context: ../.., dockerfile: infrastructure/docker/test.Dockerfile }
+    command: ["bash", "scripts/test-in-container.sh"]
+    volumes: ["../..:/repo"]
+    environment:
+      DB_HOST: postgres
+      DB_ADMIN_PASSWORD: admin-test-password
+      DB_APP_PASSWORD: app-test-password
+      DB_RUNTIME_PASSWORD: runtime-test-password
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: unio
+      RABBITMQ_PASSWORD: rabbit-test-password
+      MESSAGE_SIGNING_KEY: test-message-signing-key-0123456789abcdef
+      JWT_SIGNING_KEY: test-jwt-signing-key-0123456789abcdef
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }

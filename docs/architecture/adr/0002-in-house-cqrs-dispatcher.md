@@ -1,6 +1,6 @@
 # ADR-0002: In-house CQRS dispatcher instead of MediatR
 
-- Status: Accepted
+- Status: Superseded by ADR-0011 (2026-12-29): use cases are plain objects called directly, so no dispatcher is needed
 - Date: 2026-12-15
 
 ## Context

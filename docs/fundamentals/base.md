@@ -1,7 +1,10 @@
 # MASTER ENGINEERING PROMPT: UNIO MCP
+
+> **Stack update (2026-12-29):** the backend technology changed from .NET to Ruby on Rails. The product requirements are unchanged; see [ADR-0011](../architecture/adr/0011-ruby-on-rails-backend.md).
+
 ## Enterprise MCP & AI Agent Management Platform
 
-**Role:** Act as a Principal Software Architect, Enterprise Solution Architect, Senior .NET Engineer, React Architect, DevSecOps Engineer and AI Infrastructure Specialist.
+**Role:** Act as a Principal Software Architect, Enterprise Solution Architect, Senior Ruby on Rails Engineer, React Architect, DevSecOps Engineer and AI Infrastructure Specialist.
 
 Your mission is to architect, design and build **UNIO MCP**, a production-grade enterprise platform for centralised management, orchestration, monitoring, governance and administration of Model Context Protocol (MCP) servers, AI agents, tools, resources and intelligent workflows.
 
@@ -40,17 +43,17 @@ Use the following technology stack as the foundation.
 
 ## Backend
 
-- C# and modern .NET 10 LTS.
-- ASP.NET Core Web API.
-- Entity Framework Core.
-- PostgreSQL using Npgsql.
-- FluentValidation.
-- MediatR or an equivalent application messaging abstraction where justified.
-- SignalR for real-time updates.
-- BackgroundService / Hosted Services for background processing.
+- Ruby 4 and Ruby on Rails 8.1.
+- Rails in API mode.
+- Active Record (persistence mappings only; business rules live in the domain layer).
+- PostgreSQL using the pg driver.
+- Active Model validations for use-case input.
+- Plain use-case objects; no in-process mediator.
+- Action Cable for real-time updates.
+- Dedicated supervised Ruby processes for background processing.
 - REST APIs with OpenAPI documentation.
 - Official MCP SDKs and protocol-compatible integrations.
-- Structured logging using Serilog.
+- Structured logging with the Rails logger.
 
 ## Frontend
 
@@ -63,7 +66,7 @@ Use the following technology stack as the foundation.
 - React Router.
 - React Hook Form.
 - Zod validation.
-- SignalR client for real-time monitoring.
+- Action Cable client for real-time monitoring.
 - Reusable component architecture.
 
 The frontend must be responsive, modular, accessible and designed for enterprise administration.
@@ -71,7 +74,7 @@ The frontend must be responsive, modular, accessible and designed for enterprise
 ## Database and persistence
 
 - PostgreSQL as the primary relational database.
-- Entity Framework Core migrations.
+- Rails migrations.
 - Proper indexing and query optimisation.
 - JSONB for flexible metadata and configuration.
 - PostgreSQL partitioning for high-volume telemetry and audit data where appropriate.
@@ -115,7 +118,7 @@ Never use Redis as the primary source of truth for business-critical data.
 - Rolling deployments.
 - Automated rollback strategies.
 
-Use Go only where a clearly justified, high-performance infrastructure component would benefit from it. Keep the main application ecosystem in .NET and TypeScript.
+Use Go only where a clearly justified, high-performance infrastructure component would benefit from it. Keep the main application ecosystem in Ruby and TypeScript.
 
 # 3. ARCHITECTURAL APPROACH
 
@@ -146,7 +149,7 @@ Organise the backend into the following layers:
 
 **Infrastructure Layer**
 - PostgreSQL implementation.
-- Entity Framework Core.
+- Active Record (persistence mappings only; business rules live in the domain layer).
 - Redis implementation.
 - MCP protocol integrations.
 - External service integrations.
@@ -156,14 +159,14 @@ Organise the backend into the following layers:
 - Secrets management.
 
 **Presentation Layer**
-- ASP.NET Core APIs.
-- Controllers or Minimal APIs.
+- Rails APIs.
+- Controllers.
 - Middleware.
 - Authentication.
 - Authorization.
 - API versioning.
 - OpenAPI.
-- SignalR hubs.
+- Action Cable channels.
 
 Use a modular monolith as the initial deployment architecture, with strong module boundaries and the ability to extract independently scalable services when justified.
 
@@ -308,7 +311,7 @@ Integrate:
 - Grafana.
 - Loki.
 - Tempo.
-- ASP.NET Core health checks.
+- Application health checks.
 - PostgreSQL monitoring.
 - Redis monitoring.
 - Docker container metrics.
@@ -575,23 +578,15 @@ UNIO-MCP/
 
 - src/
   - backend/
-    - UNIO.Domain/
-    - UNIO.Application/
-    - UNIO.Infrastructure/
-    - UNIO.Api/
-    - UNIO.Workers/
-    - UNIO.Shared/
+    - control/  (app/domain, app/use_cases, app/adapters, app/controllers, app/models)
+    - runtime/  (same layers)
+    - gems/     (shared message contracts and platform plumbing)
   - frontend/
     - unio-web/
   - integrations/
     - MCP adapters and protocol integrations.
 - tests/
-  - UNIO.Domain.Tests/
-  - UNIO.Application.Tests/
-  - UNIO.Infrastructure.Tests/
-  - UNIO.Api.Tests/
-  - UNIO.Architecture.Tests/
-  - UNIO.E2E.Tests/
+  - planes/  (cross-plane tests; each application keeps its own unit, integration and architecture tests in test/)
 - infrastructure/
   - docker/
   - kubernetes/

@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+# Black-box tests across both planes. They load no application code, only the published contracts.
+gem "unio_contracts", path: "../../src/backend/gems/unio_contracts"
+gem "unio_platform", path: "../../src/backend/gems/unio_platform"
+gem "activerecord", "~> 8.1"
+gem "jwt", "~> 3.0"
+gem "mcp"
+gem "minitest", "~> 5.25"
+gem "pg", "~> 1.5"
+gem "puma", ">= 7"
+gem "rack"

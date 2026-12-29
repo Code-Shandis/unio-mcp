@@ -1,0 +1,7 @@
+# Rails' house style (rubocop-rails-omakase) for both planes, the shared gems and the cross-plane tests.
+inherit_gem:
+  rubocop-rails-omakase: rubocop.yml
+
+AllCops:
+  TargetRubyVersion: 4.0
+  SuggestExtensions: false
