@@ -17,6 +17,11 @@ Rails.application.routes.draw do
       post "mcp-servers/:id/disable", to: "mcp_servers#disable"
       delete "mcp-servers/:id", to: "mcp_servers#destroy"
 
+      post "agent-packages", to: "agent_packages#create"
+      get "agent-packages/:id", to: "agent_packages#show"
+      post "agent-packages/:id/deployments", to: "agent_packages#deploy"
+      post "agent-packages/:id/deployments/:deployment_id/approve", to: "agent_packages#approve"
+
       get "runtime/status", to: "runtime#summary"
       get "runtime/servers", to: "runtime#servers"
       get "runtime/servers/:id/catalog", to: "runtime#catalog"

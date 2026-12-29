@@ -12,6 +12,7 @@ gem "pg", "~> 1.5"
 gem "puma", ">= 7"
 gem "redis", ">= 5"
 gem "jwt", "~> 3.0"
+gem "rubyzip", ">= 2.3", require: false
 
 gem "unio_contracts", path: "../gems/unio_contracts"
 gem "unio_platform", path: "../gems/unio_platform"

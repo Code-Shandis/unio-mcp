@@ -75,6 +75,10 @@ services:
       DB_PASSWORD: ${UNIO_APP_PASSWORD}
       REDIS_URL: redis://redis:6379/0
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      # Agent registry intake: require signed packages, and optionally report status back to the sender.
+      AGENT_PACKAGE_SIGNING_KEY: ${AGENT_PACKAGE_SIGNING_KEY:-}
+      AGENT_WEBHOOK_URL: ${AGENT_WEBHOOK_URL:-}
+      AGENT_WEBHOOK_SECRET: ${AGENT_WEBHOOK_SECRET:-}
       EGRESS_ALLOW_PRIVATE_NETWORKS: "false"   # keep SSRF protection on even in the dev stack
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports: ["8080:8080"]

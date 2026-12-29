@@ -44,6 +44,17 @@ module Adapters
     def list_server_sync = UseCases::Runtime::ListServerSync.new(reader: runtime_reader, clock:)
     def server_catalog = UseCases::Runtime::ServerCatalog.new(repository:, reader: runtime_reader, clock:)
 
+    def agent_packages = @agent_packages ||= Persistence::AgentPackageRepository.new
+    def agent_signing_key = env.string("AGENT_PACKAGE_SIGNING_KEY")
+    def agent_webhook
+      Messaging::AgentWebhook.new(url: env.string("AGENT_WEBHOOK_URL"), secret: env.string("AGENT_WEBHOOK_SECRET"))
+    end
+
+    def submit_agent_package = UseCases::AgentPackages::Submit.new(repository: agent_packages, archive: Packaging::ZipArchive.new, clock:)
+    def get_agent_package = UseCases::AgentPackages::Get.new(repository: agent_packages)
+    def deploy_agent_package = UseCases::AgentPackages::Deploy.new(repository: agent_packages, webhook: agent_webhook, clock:)
+    def approve_agent_deployment = UseCases::AgentPackages::ApproveDeployment.new(repository: agent_packages, webhook: agent_webhook, clock:)
+
     # ---- health ----
     def api_health
       UnioPlatform::Health.new

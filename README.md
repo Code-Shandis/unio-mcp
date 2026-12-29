@@ -155,6 +155,8 @@ All configuration is environment variables. The compose file sets them from `.en
 | `UNIO_ENVIRONMENT` | api, workers | `Production` (default) or `Development`; only `Development` serves `/dev/token` |
 | `JWT_SIGNING_KEY` `JWT_ISSUER` `JWT_AUDIENCE` | api | token validation; the key needs 32+ characters |
 | `RATE_LIMIT_PER_MINUTE` | api | per tenant, default 600 |
+| `AGENT_PACKAGE_SIGNING_KEY` | api | agent package signature (HMAC); required outside `Development` |
+| `AGENT_WEBHOOK_URL` `AGENT_WEBHOOK_SECRET` | api | optional signed status callbacks for agent packages |
 | `EGRESS_ALLOW_PRIVATE_NETWORKS` `EGRESS_ALLOWED_HOSTS` `EGRESS_ALLOWED_PORTS` | api | registration-time SSRF policy |
 | `RABBITMQ_HOST` `RABBITMQ_PORT` `RABBITMQ_USER` `RABBITMQ_PASSWORD` `RABBITMQ_VHOST` | workers, runtime | broker |
 | `MESSAGE_SIGNING_KEY` | workers, runtime | HMAC key shared by the planes |

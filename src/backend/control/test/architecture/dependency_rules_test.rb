@@ -52,7 +52,7 @@ class DependencyRulesTest < ActiveSupport::TestCase
       SELECT c.table_name FROM information_schema.columns c
       WHERE c.table_schema = 'public' AND c.column_name = 'tenant_id' AND c.table_name <> 'outbox_message'
     SQL
-    assert_equal 4, tables.size
+    assert_equal 6, tables.size
     tables.each do |table|
       forced = ActiveRecord::Base.connection.select_rows(
         "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'public.#{table}'::regclass").first
