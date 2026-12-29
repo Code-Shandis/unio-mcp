@@ -15,7 +15,7 @@ gem "unio_platform", path: "../gems/unio_platform"
 
 
 group :development, :test do
-  gem "minitest", "~> 5.25"
+  gem "minitest", "~> 6.1"
   gem "rake"
   gem "brakeman", require: false
   gem "bundler-audit", require: false
