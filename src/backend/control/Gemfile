@@ -21,7 +21,7 @@ gem "opentelemetry-exporter-otlp", require: false
 gem "opentelemetry-instrumentation-rails", require: false
 
 group :development, :test do
-  gem "minitest", "~> 5.25"
+  gem "minitest", "~> 6.1"
   gem "rake"
   gem "brakeman", require: false
   gem "bundler-audit", require: false
